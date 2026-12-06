@@ -9,6 +9,30 @@ navigateur. Pensé pour les étudiants et les petits budgets, utilisable par tou
 - **Windows, macOS et Linux.**
 - Thème clair et sombre (bouton en bas de page).
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/captures/tableau-sombre.webp">
+    <img src="docs/captures/tableau-clair.webp" alt="Tableau de bord : solde du mois, train de vie, argent disponible, autonomie, revenus et train de vie par mois, évolution de l'argent disponible" width="100%">
+  </picture>
+  <br>
+  <sub><b>Tableau de bord</b> · indicateurs du mois écoulé et tendances sur six mois (thème clair ou sombre selon celui de GitHub)</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/captures/budgets.webp" alt="Onglet Budgets : jauge du train de vie et jauges par catégorie avec l'historique des six derniers mois" width="100%">
+      <p align="center"><sub><b>Budgets</b> · une jauge par poste, ✓/✗ sur les six derniers mois</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/captures/import.webp" alt="Onglet Import : guide pas à pas et marche à suivre pour faire ajouter une autre banque par un agent de codage" width="100%">
+      <p align="center"><sub><b>Import</b> · le guide affiché au premier lancement, avec la demande à copier pour un agent de codage</sub></p>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>Captures réalisées avec des données entièrement fictives.</sub></p>
+
 ## Installation
 
 1. Installez **Python 3.10 ou plus récent** :
