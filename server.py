@@ -11,12 +11,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import fin
+import mobile
 import prets
 import suivi
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+         ".webmanifest": "application/manifest+json"}
+MOBILE = STATIC / "m"
 MAX_UPLOAD = 20 * 1024 * 1024
 
 
@@ -28,9 +31,72 @@ class Handler(BaseHTTPRequestHandler):
             super().log_message(fmt, *args)
 
     # -- sécurité : uniquement localhost, et en-tête dédié pour les écritures (anti-CSRF / DNS rebinding)
+    def _distant(self) -> bool:
+        """Requête relayée par Tailscale (tailscale serve) : seule l'appli mobile y a droit."""
+        hote = (self.headers.get("Host") or "").split(":")[0].lower()
+        return (hote.endswith(".ts.net") or bool(self.headers.get("X-Forwarded-For"))
+                or bool(self.headers.get("Tailscale-User-Login")))
+
     def _hote_ok(self) -> bool:
         hote = (self.headers.get("Host") or "").split(":")[0]
-        return hote in ("127.0.0.1", "localhost")
+        return hote in ("127.0.0.1", "localhost") and not self._distant()
+
+    def _hote_mobile_ok(self) -> bool:
+        hote = (self.headers.get("Host") or "").split(":")[0].lower()
+        return hote in ("127.0.0.1", "localhost") or hote.endswith(".ts.net")
+
+    def _jeton(self) -> str | None:
+        a = self.headers.get("Authorization") or ""
+        return a[7:].strip() if a.startswith("Bearer ") else None
+
+    def _mobile_get(self, u):
+        """Appli mobile (PWA) et son API de lecture."""
+        if u.path in ("/m", "/m/"):
+            return self._fichier(MOBILE / "index.html")
+        if u.path.startswith("/m/"):
+            f = (MOBILE / u.path[3:]).resolve()
+            if MOBILE.resolve() not in f.parents or not f.is_file():
+                return self._erreur(404, "introuvable")
+            return self._fichier(f, sw=f.name == "sw.js")
+        con = fin.connect()
+        try:
+            if not mobile.authentifier(con, self._jeton()):
+                return self._erreur(401, "téléphone non associé")
+            if u.path == "/api/mobile/etat":
+                cats = [r["nom"] for r in con.execute(
+                    "SELECT nom FROM categories WHERE type='Dépense' AND nom NOT IN (?,?,?) ORDER BY ordre, nom",
+                    (fin.CAT_A_CLASSER, fin.CAT_INTERNE, fin.CAT_CARTE_NON_DETAILLE))]
+                # catégories les plus utilisées d'abord (3 derniers mois)
+                freq = {r[0]: r[1] for r in con.execute(
+                    "SELECT categorie, COUNT(*) FROM operations WHERE type='Dépense' AND date>=date('now','-90 day') "
+                    "GROUP BY 1")}
+                cats.sort(key=lambda c: -freq.get(c, 0))
+                return self._json({"categories": cats, **mobile.lister(con), "mois": mois_telephone(con)})
+            return self._erreur(404, "introuvable")
+        finally:
+            con.close()
+
+    def _mobile_post(self, u, d):
+        con = fin.connect()
+        try:
+            if u.path == "/api/mobile/associer":
+                return self._json({"jeton": mobile.associer(con, d.get("code", ""), d.get("nom", ""))})
+            if not mobile.authentifier(con, self._jeton()):
+                return self._erreur(401, "téléphone non associé")
+            if u.path == "/api/mobile/depense":
+                r = mobile.ajouter(con, d)
+                if r.get("id") and not r.get("deja_recue"):
+                    suivi.rafraichir_rapports(con)
+                return self._json(r)
+            if u.path == "/api/mobile/supprimer":
+                return self._json(mobile.supprimer(con, str(d["uid"])))
+            return self._erreur(404, "introuvable")
+        except PermissionError as e:
+            self._erreur(403, str(e))
+        except (ValueError, KeyError) as e:
+            self._erreur(400, str(e))
+        finally:
+            con.close()
 
     def _json(self, data, code=200):
         body = json.dumps(data, ensure_ascii=False, default=str).encode()
@@ -45,9 +111,17 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"erreur": msg}, code)
 
     def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == "/m" or u.path.startswith(("/m/", "/api/mobile/")):
+            if not self._hote_mobile_ok():
+                return self._erreur(403, "hôte refusé")
+            try:
+                return self._mobile_get(u)
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                return self._erreur(500, str(e))
         if not self._hote_ok():
             return self._erreur(403, "hôte refusé")
-        u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path in ("/", "/index.html"):
@@ -82,6 +156,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"csv": prets.MODELE_CSV})
                 if u.path == "/api/operations":
                     return self._json(operations(con, q))
+                if u.path == "/api/telephone":
+                    return self._json(telephone(con))
             finally:
                 con.close()
             self._erreur(404, "introuvable")
@@ -90,6 +166,18 @@ class Handler(BaseHTTPRequestHandler):
             self._erreur(500, str(e))
 
     def do_POST(self):
+        u0 = urlparse(self.path)
+        if u0.path.startswith("/api/mobile/"):
+            if not self._hote_mobile_ok() or self.headers.get("X-Finances") != "1":
+                return self._erreur(403, "requête refusée")
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 65536:
+                return self._erreur(413, "trop gros")
+            try:
+                return self._mobile_post(u0, json.loads(self.rfile.read(n) or b"{}"))
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                return self._erreur(500, str(e))
         if not self._hote_ok() or self.headers.get("X-Finances") != "1":
             return self._erreur(403, "requête refusée")
         u = urlparse(self.path)
@@ -194,6 +282,15 @@ class Handler(BaseHTTPRequestHandler):
                 n = fin.appliquer_classement(con)
                 suivi.rafraichir_rapports(con)
                 return self._json({"ok": True, "reclassees": n, **prets.liste(con)})
+            if u.path == "/api/telephone":
+                if d.get("oublier"):
+                    mobile.oublier_appareil(con, int(d["oublier"]))
+                    return self._json(telephone(con))
+                return self._json(telephone(con, mobile.nouveau_code()))
+            if u.path == "/api/saisie-supprimer":
+                r = mobile.supprimer_id(con, int(d["id"]))
+                suivi.rafraichir_rapports(con)
+                return self._json(r)
             if u.path == "/api/note":
                 con.execute("UPDATE operations SET note=? WHERE id=?", (d.get("note") or None, int(d["id"])))
                 con.commit()
@@ -207,10 +304,12 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             con.close()
 
-    def _fichier(self, f: Path):
+    def _fichier(self, f: Path, sw: bool = False):
         body = f.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", TYPES.get(f.suffix, "application/octet-stream"))
+        if sw:
+            self.send_header("Service-Worker-Allowed", "/m/")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -228,6 +327,60 @@ def meta(con) -> dict:
         "regles_manuelles": con.execute("SELECT COUNT(*) FROM regles WHERE origine='manuel'").fetchone()[0],
         "a_classer": con.execute("SELECT COUNT(*) FROM operations WHERE statut='a_classer'").fetchone()[0],
     }
+
+
+def adresse_tailscale() -> str | None:
+    """Adresse HTTPS du PC dans le réseau Tailscale (None si Tailscale absent ou déconnecté)."""
+    import shutil
+    import subprocess
+    if not shutil.which("tailscale"):
+        return None
+    try:
+        out = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=5)
+        nom = (json.loads(out.stdout).get("Self") or {}).get("DNSName", "").rstrip(".")
+        return f"https://{nom}/m/" if nom else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def qr_svg(texte: str) -> str | None:
+    import shutil
+    import subprocess
+    if not shutil.which("qrencode"):
+        return None
+    try:
+        return subprocess.run(["qrencode", "-t", "SVG", "-m", "2", "-o", "-", texte],
+                              capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def mois_telephone(con) -> dict:
+    """Résumé du mois civil en cours pour le téléphone : dépenses connues (relevé + saisies) vs budgets."""
+    import calendar
+    auj = dt.date.today()
+    mois = f"{auj:%Y-%m}"
+    scol = fin.params(con)["categorie_scolarite"]
+    dep = {r[0]: r[1] for r in con.execute(
+        "SELECT categorie, SUM(montant) FROM operations WHERE type='Dépense' AND substr(date,1,7)=? GROUP BY 1", (mois,))}
+    lignes = []
+    for c in con.execute("SELECT nom, budget FROM categories WHERE type='Dépense' ORDER BY ordre, nom"):
+        if c["nom"] in (scol, fin.CAT_INTERNE, "Exclu (doublon)"):
+            continue
+        v = dep.get(c["nom"], 0.0)
+        if v > 0.004 or c["budget"]:
+            lignes.append({"categorie": c["nom"], "depense": round(v, 2), "budget": c["budget"]})
+    lignes.sort(key=lambda x: (-(x["depense"] / x["budget"]) if x["budget"] else 0, -x["depense"]))
+    return {"mois": mois, "avancement": round(auj.day / calendar.monthrange(auj.year, auj.month)[1], 3),
+            "depense": round(sum(x["depense"] for x in lignes), 2),
+            "budget": round(sum(x["budget"] or 0 for x in lignes), 2), "lignes": lignes}
+
+
+def telephone(con, code: dict | None = None) -> dict:
+    url = adresse_tailscale()
+    lien = url and (f"{url}#code={code['code']}" if code else url)
+    return {"url": url, "lien": lien, "qr": qr_svg(lien) if lien else None, "appareils": mobile.appareils(con),
+            **(code or {}), **mobile.lister(con, 10)}
 
 
 def operations(con, q: dict) -> dict:

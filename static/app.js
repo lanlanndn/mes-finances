@@ -356,7 +356,10 @@ async function rendreOperations() {
     h("th", {}, "Catégorie"), h("th", { class: "m" }, "Montant"))),
     h("tbody", {}, ...operations.map((o) => h("tr", {},
       h("td", { class: "num" }, dateFr(o.date)), h("td", {}, o.compte),
-      h("td", { class: "lib", title: o.libelle }, o.libelle, o.statut === "provisoire" ? h("span", { class: "tag prov" }, " provisoire") : null),
+      h("td", { class: "lib", title: o.libelle }, o.libelle, o.statut === "provisoire" ? h("span", { class: "tag prov" }, " provisoire") : null,
+        o.source === "mobile" ? h("span", { class: "tag prov", title: o.statut === "manuel" ? "Saisie du téléphone, remplacée par la ligne de la banque à l'import du relevé" : "Saisie du téléphone (espèces)" }, o.statut === "manuel" ? " téléphone · attend le relevé" : " téléphone") : null,
+        o.source === "mobile" ? h("button", { class: "lien-suppr", title: "Supprimer cette saisie", "aria-label": "Supprimer cette saisie du téléphone",
+          onclick: async () => { if (!confirm(`Supprimer la saisie « ${o.libelle} » (${eur(o.montant, true)}) ?`)) return; try { await post("/api/saisie-supprimer", { id: o.id }); toast("Saisie supprimée"); rendreOperations(); } catch (e) { erreur(e); } } }, "×") : null),
       h("td", {}, o.statut === "provisoire" ? h("span", { class: "tag" }, o.categorie)
         : selectCategorie(o.categorie, async (c) => { try { await classer([o.id], c, $("#f-memoriser").checked); rendreOperations(); } catch (e) { erreur(e); } })),
       montantCellule(o)))));
@@ -442,7 +445,9 @@ async function preparerImport(f) {
         h("dt", {}, "Déjà connues"), h("dd", {}, r.doublons),
         h("dt", {}, "À classer ensuite"), h("dd", {}, r.a_classer),
         h("dt", {}, "Soldes relevés"), h("dd", {}, r.soldes.map(([d, c, v]) => `${c} ${eur(v, true)}`).join(" · ") || "—"),
-        h("dt", {}, "Carte non détaillée"), h("dd", {}, r.provisoires.map(([p, v]) => `${moisLong(p)} : ${eur(v, true)} (provisoire)`).join(" · ") || "—")),
+        h("dt", {}, "Carte non détaillée"), h("dd", {}, r.provisoires.map(([p, v]) => `${moisLong(p)} : ${eur(v, true)} (provisoire)`).join(" · ") || "—"),
+        h("dt", {}, "Saisies du téléphone"), h("dd", {}, (r.mobile_retrouvees.length ? `${r.mobile_retrouvees.length} retrouvée(s) dans le relevé, remplacée(s) par la ligne de la banque` : "aucune retrouvée")
+          + (r.mobile_deduit_encours ? ` · ${eur(r.mobile_deduit_encours, true)} déduits de l'encours carte estimé` : ""))),
       h("button", { class: "btn primaire", onclick: lancerImport }, `Importer ${r.ajoutees} opération(s)`)));
   } catch (e) { zone.replaceChildren(h("p", { class: "note" }, "Fichier refusé : " + e.message)); }
 }
@@ -450,14 +455,44 @@ async function lancerImport() {
   try {
     const buf = await fichierEnAttente.arrayBuffer();
     const r = await post("/api/import", buf, true, { "X-Filename": fichierEnAttente.name });
-    $("#apercu-import").replaceChildren(h("p", { class: "note" }, `Import terminé : ${r.ajoutees} ajoutée(s), ${r.doublons} déjà connue(s), ${r.a_classer} à classer.`));
+    $("#apercu-import").replaceChildren(h("p", { class: "note" }, `Import terminé : ${r.ajoutees} ajoutée(s), ${r.doublons} déjà connue(s), ${r.a_classer} à classer`
+      + (r.mobile_retrouvees.length ? `, ${r.mobile_retrouvees.length} saisie(s) du téléphone remplacée(s) par le relevé.` : ".")));
     toast("Import terminé");
     await rafraichirMeta();
     await chargerTableau(true);
     if (r.a_classer) afficherVue("aclasser");
   } catch (e) { erreur(e); }
 }
+async function rendreTelephone(donnees) {
+  const z = $("#telephone");
+  let t = donnees;
+  try { t ??= await api("/api/telephone"); } catch (e) { z.replaceChildren(h("p", { class: "note" }, e.message)); return; }
+  const enfants = [];
+  if (!t.url) {
+    enfants.push(h("p", { class: "note" }, "Tailscale n'est pas encore installé ou connecté sur ce PC : l'adresse du téléphone apparaîtra ici ensuite."));
+  } else {
+    enfants.push(h("p", {}, "Adresse : ", h("code", {}, t.url)));
+    if (t.code) {
+      const qr = h("div", { class: "qr" });
+      if (t.qr) qr.innerHTML = t.qr;
+      enfants.push(h("div", { class: "appairage" }, qr, h("div", {},
+        h("p", {}, "Scanne ce QR code avec le téléphone (Tailscale actif), ou ouvre l'adresse et tape le code :"),
+        h("p", { class: "code-tel" }, t.code), h("p", { class: "note" }, "Valable 10 minutes, une seule fois."))));
+    }
+    enfants.push(h("button", { class: "btn", onclick: async () => { try { rendreTelephone(await post("/api/telephone", {})); } catch (e) { erreur(e); } } },
+      t.appareils.length ? "Associer un autre téléphone" : "Associer un téléphone"));
+  }
+  if (t.appareils.length) enfants.push(h("h3", {}, "Appareils associés"), h("ul", { class: "liste" }, ...t.appareils.map((a) => h("li", {},
+    h("span", { class: "g" }, a.nom, h("small", {}, `associé le ${dateFr(a.cree.slice(0, 10))}` + (a.vu ? ` · vu le ${dateFr(a.vu.slice(0, 10))} à ${a.vu.slice(11, 16)}` : ""))),
+    h("button", { class: "btn", onclick: async () => { if (!confirm(`Retirer l'accès de « ${a.nom} » ?`)) return; try { rendreTelephone(await post("/api/telephone", { oublier: a.id })); } catch (e) { erreur(e); } } }, "Retirer")))));
+  if (t.saisies.length) enfants.push(h("h3", {}, `Saisies récentes · ${t.en_attente} en attente du relevé` + (t.non_retrouvees ? ` · ${t.non_retrouvees} absente(s) du relevé` : "")),
+    h("ul", { class: "liste" }, ...t.saisies.map((x) => h("li", {},
+      h("span", { class: "g" }, x.libelle, h("small", {}, `${dateFr(x.date)} · ${x.categorie} · ${x.compte}` + ({ en_attente: " · attend le relevé", non_retrouvee: " · absente du relevé", definitive: "" }[x.etat]))),
+      h("span", { class: "d" }, eur(x.montant, true))))));
+  z.replaceChildren(...enfants);
+}
 function rendreImport() {
+  rendreTelephone();
   const M = etat.meta;
   if (!M.imports.length) $("#tuto-import").open = true;
   const sel = $("#form-solde select[name=compte]");

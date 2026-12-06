@@ -143,6 +143,39 @@ Une fois un prêt enregistré :
 | Autonomie | disponible épuisé mois par mois par le déficit moyen et les mensualités de prêt à venir |
 | Économies depuis le plan | Σ (train de vie de référence − train de vie du mois), si une référence est définie |
 
+## Saisie depuis le téléphone (facultatif)
+
+Une petite appli web (`/m/`) permet de noter une dépense au moment de l'achat, depuis le téléphone. Elle
+s'installe sur l'écran d'accueil, **fonctionne sans réseau** (les saisies attendent dans le téléphone) et les envoie
+au PC dès qu'il est joignable. Les dépenses apparaissent tout de suite dans le tableau de bord et les budgets ; à
+l'import du relevé suivant, celles qui y figurent sont **remplacées automatiquement** par la ligne de la banque
+(même montant, date proche) : aucun doublon.
+
+- **Carte / virement** : en attente du relevé, puis remplacées. Les achats carte déjà couverts par l'« encours carte »
+  estimé en sont déduits.
+- **Espèces** : définitives (elles n'apparaissent jamais dans un relevé).
+- Une saisie jamais retrouvée dans le relevé (mauvais montant, mauvaise date) déclenche une alerte au tableau de
+  bord ; elle se supprime depuis l'appli ou l'onglet Opérations.
+
+Le téléphone joint le PC par **[Tailscale](https://tailscale.com)** (réseau privé chiffré entre vos appareils, gratuit
+pour un usage personnel). Le serveur continue de n'écouter que sur `127.0.0.1` : Tailscale lui relaie seulement les
+requêtes de vos appareils, et seules l'appli `/m/` et son API (protégée par un jeton) y répondent.
+
+1. Installez Tailscale sur le PC et sur le téléphone, connectés au même compte.
+2. Sur le PC, publiez le tableau de bord dans votre réseau Tailscale :
+   `tailscale serve --bg 8790` (sous Linux : `sudo tailscale up --operator=$USER` d'abord). Acceptez l'activation
+   des certificats HTTPS si elle est proposée.
+3. Onglet **Import** → carte **Téléphone** : l'adresse de l'appli s'affiche (`https://<pc>.<tailnet>.ts.net/m/`).
+   Cliquez sur « Associer un téléphone » : un code à 6 chiffres (et un QR code si `qrencode` est installé) est
+   valable 10 minutes, une seule fois.
+4. Sur le téléphone, ouvrez l'adresse, **ajoutez-la à l'écran d'accueil**, ouvrez l'appli installée et tapez le code.
+   Sur iPhone, faites l'ajout à l'écran d'accueil *avant* d'associer : l'appli installée ne partage pas les données
+   de Safari.
+
+Si le téléphone ne trouve pas l'adresse `….ts.net` (fréquent sur iPhone), ajoutez un serveur DNS global dans la
+console Tailscale (DNS → Nameservers) et activez « Override DNS servers ». Ce réglage s'applique aussi au PC :
+pour qu'il garde son propre DNS (filtrage, DNS de la box…), lancez-y `tailscale set --accept-dns=false`.
+
 ## Ligne de commande
 
 `python fin.py <commande>` (`py fin.py` sous Windows) :
@@ -167,7 +200,7 @@ pret-motif ID LIBELLÉ | pret-supprimer ID | pret-modele
 
 Tout est stocké dans `Documents/Mes finances/` (modifiable avec la variable d'environnement `FIN_DATA`) :
 `finances.db` (la base), `sauvegardes/` (30 dernières copies, une avant chaque import), `imports/` (relevés importés),
-`correspondances.md` (mémoire de classement lisible). Le serveur n'écoute que sur votre machine. Les fichiers bancaires
+`correspondances.md` (mémoire de classement lisible). Le serveur n'écoute que sur votre machine (la saisie mobile passe par Tailscale, voir plus haut). Les fichiers bancaires
 (`*.xlsx`, `*.csv`, `*.ofx`, `*.db`…) sont exclus de git : ne les publiez jamais.
 
 ## Licence

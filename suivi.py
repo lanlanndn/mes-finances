@@ -30,7 +30,7 @@ def preparer(con):
 
 
 def _derniere(con) -> dt.date:
-    d = con.execute("SELECT MAX(date) FROM operations WHERE statut!='provisoire'").fetchone()[0]
+    d = con.execute(f"SELECT MAX(date) FROM operations WHERE {fin.SQL_RELEVE}").fetchone()[0]
     return dt.date.fromisoformat(d) if d else dt.date.today()
 
 

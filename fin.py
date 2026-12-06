@@ -20,6 +20,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import mobile
 import prets
 
 DATA_DIR = Path(os.environ.get("FIN_DATA", Path.home() / "Documents" / "Mes finances"))
@@ -31,6 +32,8 @@ COMPTES_ACTIFS = ["Compte courant", "Livret A", "Livret Jeune", "LDD", "LEP", "E
 CAT_A_CLASSER = "À classer"
 CAT_INTERNE = "Virement interne"
 CAT_CARTE_NON_DETAILLE = "Carte – non détaillé"
+# opérations réellement connues par les relevés (hors estimations et saisies du téléphone)
+SQL_RELEVE = "statut!='provisoire' AND COALESCE(source,'')!='mobile'"
 
 MOIS_FR = {m: i for i, m in enumerate(
     ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout",
@@ -158,7 +161,7 @@ CREATE TABLE IF NOT EXISTS categories(
 CREATE TABLE IF NOT EXISTS operations(
   id INTEGER PRIMARY KEY, date TEXT NOT NULL, compte TEXT NOT NULL, libelle TEXT NOT NULL,
   montant REAL NOT NULL, type TEXT NOT NULL, categorie TEXT NOT NULL,
-  statut TEXT NOT NULL DEFAULT 'ok',      -- ok | a_classer | provisoire
+  statut TEXT NOT NULL DEFAULT 'ok',      -- ok | a_classer | provisoire | manuel (saisie mobile en attente du relevé)
   suggestion TEXT, periode_carte TEXT, source TEXT, note TEXT, cle TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_ops_date ON operations(date);
 CREATE INDEX IF NOT EXISTS ix_ops_cle ON operations(cle);
@@ -276,6 +279,7 @@ def connect() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    mobile.preparer(con)
     if "question" not in {r[1] for r in con.execute("PRAGMA table_info(operations)")}:
         con.execute("ALTER TABLE operations ADD COLUMN question TEXT")   # question posée à l'utilisateur (onglet À classer)
     for k, v in PARAMS_DEFAUT.items():
@@ -341,7 +345,7 @@ class Classeur:
         compteur: dict[tuple, collections.Counter] = collections.defaultdict(collections.Counter)
         premier_mot: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
         for o in con.execute("SELECT compte, libelle, categorie FROM operations WHERE statut='ok' "
-                             "AND categorie NOT IN (?,?)", (CAT_CARTE_NON_DETAILLE, CAT_A_CLASSER)):
+                             "AND COALESCE(source,'')!='mobile' AND categorie NOT IN (?,?)", (CAT_CARTE_NON_DETAILLE, CAT_A_CLASSER)):
             k = cle_marchand(o["libelle"])
             compteur[(o["compte"], k)][o["categorie"]] += 1
             if k:
@@ -495,7 +499,7 @@ def importer(con, path: Path, simuler: bool = False) -> dict:
     source = f"import:{path.name}"
     existant = collections.Counter(r["cle"] for r in con.execute("SELECT cle FROM operations"))
     dans_fichier: collections.Counter = collections.Counter()
-    ajout, doublons, a_classer = [], 0, 0
+    ajout, flux_ajout, doublons, a_classer = [], [], 0, 0
     for o in data["operations"]:
         d = o["date"].isoformat()
         k = cle_op(d, o["compte"], o["libelle"], o["flux"])
@@ -509,6 +513,11 @@ def importer(con, path: Path, simuler: bool = False) -> dict:
             a_classer += 1
         ajout.append((d, o["compte"], o["libelle"], round(montant_pour(typ, o["flux"]), 2), typ, cat,
                       statut, sugg, o["periode_carte"], source, k))
+        flux_ajout.append(o["flux"])
+    # saisies du téléphone retrouvées dans le relevé → remplacées par la ligne de la banque
+    rappro = mobile.rapprocher(con, ajout, flux_ajout)
+    a_classer = sum(1 for t in ajout if t[6] == "a_classer")
+    deduit_mobile = 0.0
     # encours carte non encore débité -> opération provisoire (remplacée dès que le détail arrive)
     tel = data["telechargement"] or dt.date.today()
     provisoires = []
@@ -529,13 +538,18 @@ def importer(con, path: Path, simuler: bool = False) -> dict:
         for i in range(jours):
             morceaux[f"{debut + dt.timedelta(days=i):%Y-%m}"] += 1
         total = round(-val, 2)
+        # achats carte déjà saisis sur le téléphone dans cette période : déjà comptés, on les retire de l'estimation
+        saisi = 0.0 if deduit_mobile else min(total, mobile.carte_dans_fenetre(rappro.get("restantes", []), debut, tel))
+        deduit_mobile += saisi
+        total = round(total - saisi, 2)
         reste = total
         for n, (m, nj) in enumerate(sorted(morceaux.items())):
             part = reste if n == len(morceaux) - 1 else round(total * nj / jours, 2)
             reste = round(reste - part, 2)
             jour_op = tel if m == f"{tel:%Y-%m}" else fin_de_mois(m)
             lib = (f"Encours carte débité en {per} : achats du {max(debut, dt.date.fromisoformat(m + '-01')):%d/%m}"
-                   f" au {min(tel, fin_de_mois(m)):%d/%m} (provisoire, {nj}/{jours} j)")
+                   f" au {min(tel, fin_de_mois(m)):%d/%m} (provisoire, {nj}/{jours} j"
+                   + (f", hors {saisi:.2f} € saisis sur le téléphone" if saisi else "") + ")")
             provisoires.append((jour_op.isoformat(), "Carte", lib, part, "Dépense", CAT_CARTE_NON_DETAILLE,
                                 "provisoire", None, per, source, f"provisoire|{per}|{m}"))
     resume = {
@@ -546,6 +560,8 @@ def importer(con, path: Path, simuler: bool = False) -> dict:
         "provisoires": sorted({p[8]: round(sum(q[3] for q in provisoires if q[8] == p[8]), 2)
                                for p in provisoires}.items()),
         "provisoires_detail": [(p[0], p[3]) for p in provisoires],
+        "mobile_retrouvees": rappro["detail"],
+        "mobile_deduit_encours": round(deduit_mobile, 2),
         "periode": (min((o["date"] for o in data["operations"]), default=tel).isoformat(),
                     max((o["date"] for o in data["operations"]), default=tel).isoformat()),
     }
@@ -560,6 +576,9 @@ def importer(con, path: Path, simuler: bool = False) -> dict:
         sql = ("INSERT INTO operations(date,compte,libelle,montant,type,categorie,statut,suggestion,"
                "periode_carte,source,cle) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
         con.executemany(sql, ajout + provisoires)
+        con.executemany("DELETE FROM operations WHERE id=? AND source='mobile'", [(i,) for i in rappro["supprimer"]])
+        con.executemany("UPDATE operations SET note=COALESCE(note, ?) WHERE cle=?",
+                        [(n, k) for k, n in rappro["notes"].items()])
         for d, c, v in data["soldes"]:
             con.execute("INSERT OR REPLACE INTO soldes VALUES(?,?,?,?)", (d.isoformat(), c, v, source))
         if data["soldes"]:  # encours carte à débiter (0 si l'export n'en mentionne pas)
@@ -595,10 +614,11 @@ def reclasser(con, ids: list[int], categorie: str, regle: str | None = None, sim
             if not o:
                 raise ValueError(f"Opération {i} introuvable")
             f = flux(o["type"], o["montant"]) if o["type"] != "Interne" else o["montant"]
-            con.execute("UPDATE operations SET categorie=?, type=?, montant=?, statut='ok', suggestion=NULL "
+            con.execute("UPDATE operations SET categorie=?, type=?, montant=?, suggestion=NULL, "
+                        "statut=CASE WHEN statut='manuel' THEN 'manuel' ELSE 'ok' END "   # saisie mobile : reste en attente
                         "WHERE id=?", (categorie, typ, round(montant_pour(typ, f), 2), i))
             faites.add(i)
-            if regle:
+            if regle and o["source"] != "mobile":   # un libellé tapé au téléphone n'est pas un commerçant bancaire
                 motif = re.escape(cle_marchand(o["libelle"])) if regle == "auto" else regle
                 if motif:
                     re.compile(motif)
@@ -672,7 +692,7 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
     ref = float(P["reference_hors_scolarite"])
     cats = [dict(r) for r in con.execute("SELECT * FROM categories ORDER BY ordre, nom")]
     budget_hors_scol = sum(c["budget"] or 0 for c in cats if c["type"] == "Dépense" and c["nom"] != scol)
-    derniere = con.execute("SELECT MAX(date) FROM operations WHERE statut!='provisoire'").fetchone()[0]
+    derniere = con.execute(f"SELECT MAX(date) FROM operations WHERE {SQL_RELEVE}").fetchone()[0]
     derniere = dt.date.fromisoformat(derniere) if derniere else dt.date.today()
     dernier_mois = f"{derniere:%Y-%m}"
     # par défaut : le dernier mois terminé (le mois en cours reste consultable avec ›)
@@ -816,6 +836,11 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
     nb_a_classer = con.execute("SELECT COUNT(*) FROM operations WHERE statut='a_classer'").fetchone()[0]
     if nb_a_classer:
         alertes.append({"niveau": "warning", "texte": f"{nb_a_classer} opération(s) à classer"})
+    nr = mobile.non_retrouvees(con)
+    if nr:
+        alertes.append({"niveau": "warning", "texte": f"{len(nr)} saisie(s) du téléphone absente(s) du relevé "
+                        f"(la plus ancienne : {nr[0]['libelle']}, {nr[0]['montant']:.2f} € le "
+                        f"{dt.date.fromisoformat(nr[0]['date']):%d/%m}) : à vérifier ou supprimer (onglet Opérations)"})
     cc = b["comptes"]["Compte courant"]
     if cc is not None and cc < float(P["coussin_courant"]):
         alertes.append({"niveau": "critical" if cc < 0 else "serious",

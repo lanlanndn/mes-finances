@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dépenses</title>
+<meta name="theme-color" content="#2f5a3c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dépenses">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/m/manifest.webmanifest">
+<link rel="icon" href="/m/icone-192.png">
+<link rel="apple-touch-icon" href="/m/icone-180.png">
+<link rel="stylesheet" href="/m/style.css">
+</head>
+<body>
+<header class="tete">
+  <h1>Dépenses</h1>
+  <button id="etat" class="etat" type="button" aria-live="polite"><span class="pastille"></span><span id="etat-texte">…</span></button>
+</header>
+
+<main>
+  <!-- association -->
+  <section id="vue-associer" class="vue" hidden>
+    <div class="carte">
+      <h2>Associer ce téléphone</h2>
+      <p class="sous">Sur le PC, tableau de bord → onglet <b>Import</b> → <b>Téléphone</b> → « Associer un téléphone ». Scanne le QR code, ou tape le code à 6 chiffres.</p>
+      <form id="form-associer" class="pile">
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" aria-label="Code d'association" required>
+        <button class="btn primaire">Associer</button>
+      </form>
+      <p id="associer-msg" class="msg" role="status"></p>
+    </div>
+  </section>
+
+  <!-- saisie -->
+  <section id="vue-saisie" class="vue" hidden>
+    <form id="form" class="carte saisie" autocomplete="off">
+      <label class="montant">
+        <input id="montant" inputmode="decimal" placeholder="0,00" aria-label="Montant en euros" required>
+        <span>€</span>
+      </label>
+
+      <fieldset class="moyens" aria-label="Moyen de paiement">
+        <label><input type="radio" name="moyen" value="carte" checked><span>Carte</span></label>
+        <label><input type="radio" name="moyen" value="virement"><span>Virement / Wero</span></label>
+        <label><input type="radio" name="moyen" value="especes"><span>Espèces</span></label>
+      </fieldset>
+
+      <div id="cats" class="cats" role="radiogroup" aria-label="Catégorie"></div>
+      <button id="plus-cats" type="button" class="lien" hidden>Toutes les catégories</button>
+
+      <input id="libelle" maxlength="120" placeholder="Où ? (facultatif : boulangerie, Lidl…)" aria-label="Libellé">
+      <div class="ligne">
+        <input id="date" type="date" aria-label="Date">
+        <button class="btn primaire" id="ajouter">Ajouter</button>
+      </div>
+      <p id="msg" class="msg" role="status"></p>
+    </form>
+
+    <article class="carte" id="carte-mois" hidden>
+      <h2 id="mois-titre">Ce mois-ci</h2>
+      <p class="sous" id="mois-sous"></p>
+      <div class="jauge"><div id="jauge-barre"></div><div id="jauge-attendu"></div></div>
+      <ul id="mois-lignes" class="cats-mois"></ul>
+    </article>
+
+    <article class="carte">
+      <h2>Dernières saisies</h2>
+      <ul id="liste" class="liste"></ul>
+      <p class="sous">Les saisies <b>carte</b> et <b>virement</b> disparaissent d'elles-mêmes quand tu importes le relevé qui les contient : la ligne de la banque prend le relais. Les <b>espèces</b> restent.</p>
+    </article>
+  </section>
+</main>
+<div id="toast" class="toast" hidden></div>
+<script src="/m/idb.js"></script>
+<script src="/m/app.js"></script>
+</body>
+</html>

@@ -512,3 +512,11 @@ code { font-size: 0.86em; background: var(--surface-2); border: 1px solid var(--
 .pret .table-wrap { max-height: 360px; overflow: auto; }
 .pret tr.passe td { color: var(--muet); }
 .pret tr.aujourdhui td { border-top: 2px solid var(--serie-2); }
+
+/* ---------- téléphone (onglet Import) ---------- */
+.appairage { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.appairage .qr { width: 180px; height: 180px; background: #fff; border-radius: 8px; padding: 6px; }
+.appairage .qr svg { width: 100%; height: 100%; display: block; }
+.code-tel { font-family: var(--serif); font-size: 2rem; letter-spacing: .3em; margin: 4px 0; font-weight: 600; }
+.lien-suppr { border: 0; background: none; color: var(--muet); cursor: pointer; font-size: 1.05rem; margin-left: 6px; padding: 0 4px; }
+.lien-suppr:hover { color: var(--critique-texte); }
