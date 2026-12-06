@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mes finances</title>
+<link rel="icon" href="/static/icone.svg">
+<link rel="stylesheet" href="/static/style.css">
+<script>try { const t = localStorage.getItem("fin-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { /* rien */ }</script>
+</head>
+<body>
+<header class="barre">
+  <div class="marque">Mes finances</div>
+  <nav class="onglets" role="tablist">
+    <button role="tab" data-vue="tableau" aria-selected="true">Tableau de bord</button>
+    <button role="tab" data-vue="jauges">Budgets</button>
+    <button role="tab" data-vue="habitudes">Habitudes</button>
+    <button role="tab" data-vue="defis">Défis</button>
+    <button role="tab" data-vue="rapports">Rapports</button>
+    <button role="tab" data-vue="simulateur">Simulateur</button>
+    <button role="tab" data-vue="operations">Opérations</button>
+    <button role="tab" data-vue="aclasser">À classer <span id="badge-aclasser" class="badge" hidden></span></button>
+    <button role="tab" data-vue="reglages">Réglages</button>
+    <button role="tab" data-vue="import">Import</button>
+  </nav>
+  <div class="mois-nav">
+    <button id="mois-prec" aria-label="Mois précédent">‹</button>
+    <select id="mois" aria-label="Mois affiché"></select>
+    <button id="mois-suiv" aria-label="Mois suivant">›</button>
+  </div>
+</header>
+
+<main>
+  <section id="vue-tableau" class="vue">
+    <p id="note-donnees" class="note"></p>
+    <div id="alertes" class="alertes"></div>
+    <div id="kpis" class="kpis"></div>
+    <div class="grille-2">
+      <article class="carte">
+        <h2>Revenus et train de vie par mois</h2>
+        <p class="sous">Train de vie = dépenses hors scolarité. Pointillés = budget cible.</p>
+        <div id="graph-mensuel" class="graph"></div>
+      </article>
+      <article class="carte">
+        <h2>Argent disponible et patrimoine net</h2>
+        <p class="sous">Disponible = comptes + livrets − carte à débiter. Patrimoine net = disponible − prêt reçu.</p>
+        <div id="graph-patrimoine" class="graph"></div>
+      </article>
+    </div>
+    <div class="grille-3">
+      <article class="carte large">
+        <h2>Budget par catégorie <span id="titre-cat-mois" class="muet"></span></h2>
+        <p class="sous">Trié par dépassement. Le trait vertical marque le budget ; dernière colonne = moyenne des 3 mois précédents.</p>
+        <div id="categories"></div>
+      </article>
+      <div class="colonne">
+        <article class="carte">
+          <h2>Plus grosses dépenses du mois</h2>
+          <ol id="top-depenses" class="liste"></ol>
+        </article>
+        <article class="carte">
+          <h2>Dépenses récurrentes détectées</h2>
+          <p class="sous">Même commerçant, au moins 3 mois sur les 6 derniers.</p>
+          <ul id="abonnements" class="liste"></ul>
+        </article>
+        <article class="carte">
+          <h2>Revenus du mois</h2>
+          <ul id="revenus" class="liste"></ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="vue-jauges" class="vue" hidden>
+    <p id="j-note" class="note"></p>
+    <div class="jauge-tete">
+      <article class="carte" id="j-total"></article>
+      <article class="carte" id="j-synthese"></article>
+    </div>
+    <div id="j-cartes" class="jauges"></div>
+    <article class="carte" id="j-sans-budget" hidden></article>
+  </section>
+
+  <section id="vue-habitudes" class="vue" hidden>
+    <p id="h-note" class="note"></p>
+    <div id="h-kpis" class="kpis"></div>
+    <article class="carte" id="h-coupes"></article>
+    <article class="carte">
+      <div class="entete-vue">
+        <div>
+          <h2>Dépenses qui reviennent</h2>
+          <p class="sous">Même commerçant au moins 3 mois sur 6, ou au moins 6 passages. Coût mensuel = moyenne sur 6 mois.</p>
+        </div>
+        <div class="segment" role="group" aria-label="Filtrer">
+          <button class="btn petit" data-filtre="" aria-pressed="true">Tout</button>
+          <button class="btn petit" data-filtre="Abonnement" aria-pressed="false">Abonnements</button>
+          <button class="btn petit" data-filtre="Habitude" aria-pressed="false">Habitudes</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="h-table" class="table"></table></div>
+    </article>
+  </section>
+
+  <section id="vue-defis" class="vue" hidden>
+    <p id="d-note" class="note"></p>
+    <div id="d-actifs" class="jauges"></div>
+    <div class="grille-2">
+      <article class="carte">
+        <h2>Défis suggérés</h2>
+        <p class="sous">Tirés de tes dérapages du dernier mois complet. Choisis-en 3 au plus pour commencer.</p>
+        <div id="d-suggestions"></div>
+      </article>
+      <article class="carte">
+        <h2>Créer mon défi</h2>
+        <p class="sous">Une limite en euros ou en nombre de fois, sur une catégorie, un commerçant ou tout le train de vie.</p>
+        <form id="d-form" class="params">
+          <label>Sur quoi</label>
+          <select name="portee"><option value="categorie">Une catégorie</option><option value="marchand">Un commerçant</option><option value="train_de_vie">Tout le train de vie</option></select>
+          <label>Laquelle / lequel</label>
+          <span><select name="cible-cat"></select><input name="cible-marchand" list="d-marchands" placeholder="ex. temu, mcdonald, sncf" hidden><datalist id="d-marchands"></datalist></span>
+          <label>Limite</label>
+          <select name="mesure"><option value="montant">en euros (maximum dépensé)</option><option value="nombre">en nombre de fois (maximum)</option></select>
+          <label>Seuil<small>0 = zéro dépense</small></label>
+          <input name="seuil" type="number" min="0" step="1" required>
+          <span></span><button class="btn primaire">Lancer le défi</button>
+        </form>
+      </article>
+    </div>
+    <article class="carte" id="d-anciens" hidden></article>
+  </section>
+
+  <section id="vue-rapports" class="vue" hidden>
+    <div class="rapports">
+      <aside class="carte r-liste">
+        <div class="entete-vue"><h2>Rapports mensuels</h2><button class="btn petit" id="r-maj" title="Recalcule les 2 derniers mois">Mettre à jour</button></div>
+        <p class="sous">Générés à chaque import du 10. Provisoire = détail carte de fin de mois encore estimé.</p>
+        <div id="r-liste"></div>
+      </aside>
+      <article class="carte r-doc" id="r-doc"></article>
+    </div>
+  </section>
+
+  <section id="vue-simulateur" class="vue" hidden>
+    <p id="sim-note" class="note"></p>
+    <div class="sim">
+      <div class="colonne">
+        <article class="carte">
+          <div class="entete-vue">
+            <div>
+              <h2>Mes dépenses mensuelles</h2>
+              <p class="sous">Point de départ : ta moyenne réelle. Déplace les curseurs pour construire ton plan.</p>
+            </div>
+            <div class="form-ligne">
+              <button class="btn" id="sim-moyennes">Moyennes actuelles</button>
+              <button class="btn" id="sim-budgets">Mes budgets</button>
+              <button class="btn" id="sim-equilibre" title="Réduit proportionnellement les catégories compressibles">Viser l'équilibre</button>
+              <button class="btn" id="sim-cible" title="Réduit juste assez pour tenir jusqu'à la date cible">Tenir jusqu'à la date cible</button>
+            </div>
+          </div>
+          <div id="sim-depenses"></div>
+        </article>
+        <div class="grille-2 sans-marge">
+          <article class="carte">
+            <h2>Mes revenus mensuels</h2>
+            <p class="sous">Moyenne réelle, à ajuster (un job d'été ne revient pas en cours d'année).</p>
+            <div id="sim-revenus" class="params"></div>
+          </article>
+          <article class="carte">
+            <h2>Scolarité et horizon</h2>
+            <p class="sous">Mensualités de scolarité encore à venir (0 si aucune) : elles pèsent lourd sur la projection.</p>
+            <div class="params">
+              <label>Mensualité de scolarité (€)<small>0 si tu n'en as pas</small></label><input id="sim-scol-montant" type="number" step="0.01" min="0">
+              <label>Dernière mensualité<small>Mois du dernier prélèvement</small></label><input id="sim-scol-fin" type="month">
+              <label>Tenir sans découvert jusqu'à<small>Fin de l'année scolaire par défaut</small></label><input id="sim-cible-mois" type="month">
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="colonne sim-resultats">
+        <article class="carte">
+          <h2>Résultat du scénario</h2>
+          <div id="sim-verdict" class="verdict"></div>
+          <div id="sim-kpis" class="sim-kpis"></div>
+        </article>
+        <article class="carte">
+          <h2>Projection de l'argent disponible</h2>
+          <p class="sous">Fin de chaque mois. Trait plein = ton scénario, gris = si rien ne change.</p>
+          <div id="sim-graph" class="graph"></div>
+        </article>
+        <article class="carte">
+          <div class="entete-vue">
+            <div><h2>Passer à l'action</h2><p class="sous">Les montants du scénario deviennent tes budgets mensuels.</p></div>
+            <button class="btn primaire" id="sim-appliquer">Appliquer comme budgets</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="vue-operations" class="vue" hidden>
+    <div class="filtres">
+      <input id="f-texte" type="search" placeholder="Rechercher un libellé…">
+      <select id="f-categorie"><option value="">Toutes catégories</option></select>
+      <select id="f-compte"><option value="">Tous comptes</option><option>Compte courant</option><option>Carte</option><option>Livret A</option><option>Livret Jeune</option><option>LDD</option></select>
+      <label class="case"><input id="f-tous-mois" type="checkbox"> tous les mois</label>
+      <label class="case"><input id="f-internes" type="checkbox"> virements internes</label>
+      <label class="case" title="Mémorise le commerçant : ses prochaines opérations seront classées pareil"><input id="f-memoriser" type="checkbox" checked> mémoriser mes corrections</label>
+    </div>
+    <p id="ops-resume" class="note"></p>
+    <div class="table-wrap"><table id="table-ops" class="table"></table></div>
+  </section>
+
+  <section id="vue-aclasser" class="vue" hidden>
+    <div class="entete-vue">
+      <p class="note">Les lignes surlignées sont des commerçants que Claude n'a pas su identifier. Choisis la catégorie (et précise si tu veux ce que c'est) : c'est mémorisé pour ce commerçant et noté dans les correspondances de Claude.</p>
+      <button id="valider-tout" class="btn">Valider toutes les suggestions</button>
+    </div>
+    <div class="table-wrap"><table id="table-aclasser" class="table"></table></div>
+  </section>
+
+  <section id="vue-reglages" class="vue" hidden>
+    <div class="grille-2">
+      <article class="carte">
+        <h2>Budgets mensuels</h2>
+        <p class="sous">Modifiez un montant puis quittez le champ : c'est enregistré.</p>
+        <div class="table-wrap"><table id="table-budgets" class="table"></table></div>
+        <h3>Ajouter une catégorie</h3>
+        <form id="form-cat" class="form-ligne">
+          <input name="nom" placeholder="Nom" required>
+          <select name="type"><option>Dépense</option><option>Revenu</option></select>
+          <input name="budget" type="number" step="1" min="0" placeholder="Budget €">
+          <button class="btn">Ajouter</button>
+        </form>
+      </article>
+      <article class="carte">
+        <h2>Réglages</h2>
+        <div id="params" class="params"></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="vue-import" class="vue" hidden>
+    <details id="tuto-import" class="carte tuto">
+      <summary><h2>Comment importer mes opérations</h2><span class="muet">guide pas à pas</span></summary>
+      <ol class="etapes">
+        <li>
+          <b>Exporter vos opérations depuis le site de votre banque.</b>
+          <p>Lecture directe : l'export <b>CIC « Toutes mes opérations »</b> au format Excel (.xlsx). Choisissez une période qui
+          commence au 1<sup>er</sup> du mois précédent : les opérations déjà connues sont ignorées, vous pouvez donc chevaucher sans risque.</p>
+        </li>
+        <li>
+          <b>Déposer le fichier dans la zone « Importer un relevé » ci-dessous.</b>
+          <p>Un aperçu s'affiche (période, nouvelles opérations, doublons, soldes) : rien n'est écrit tant que vous n'avez pas confirmé.
+          Une sauvegarde de la base est faite avant chaque import.</p>
+        </li>
+        <li>
+          <b>Classer les nouveaux commerçants dans l'onglet « À classer ».</b>
+          <p>La plupart des enseignes sont reconnues seules. Pour les autres, choisissez une catégorie : elle est mémorisée et
+          appliquée automatiquement aux prochains imports.</p>
+        </li>
+        <li>
+          <b>Fixer vos budgets dans « Réglages » après un ou deux mois.</b>
+          <p>Le Simulateur peut les proposer à partir de vos vraies moyennes (« Appliquer comme budgets »).</p>
+        </li>
+      </ol>
+      <p class="rythme">Rythme conseillé : un import par mois, vers le 10, quand le mois précédent est complet.</p>
+
+      <div class="agent">
+        <h3>Votre banque n'est pas le CIC ? Faites ajouter son format par un agent de codage</h3>
+        <p>Chaque banque exporte ses opérations dans un format un peu différent (CSV, OFX, Excel…). Plutôt que d'écrire le code
+        vous-même, confiez-le à un agent de codage (Claude Code, Cursor, GitHub Copilot…) : c'est l'affaire de quelques minutes.</p>
+        <ol class="etapes compactes">
+          <li><b>Exportez</b> vos opérations depuis votre banque, de préférence en <b>CSV</b> ou <b>OFX</b> (cherchez « Exporter » ou
+            « Télécharger mes opérations »). Un relevé PDF ne convient pas.</li>
+          <li><b>Préparez un échantillon anonymisé</b> : gardez une vingtaine de lignes avec l'en-tête, remplacez votre nom, votre IBAN
+            et vos numéros de compte. Les noms des commerçants peuvent rester.</li>
+          <li><b>Ouvrez le dossier du projet dans l'agent</b> et donnez-lui l'échantillon avec la demande ci-dessous.
+            Dans Claude Code, le skill fourni fait tout le travail : tapez simplement <code>/ajouter-banque</code>.</li>
+          <li><b>Vérifiez</b> avec <code>python fin.py import mon-export.csv --simuler</code> (aperçu sans rien écrire), puis importez ici.</li>
+        </ol>
+        <p class="sous">Demande à copier dans l'agent :</p>
+        <pre class="invite">Dans ce projet (Mes finances), ajoute la lecture de l'export de ma banque.
+Échantillon anonymisé : echantillon.csv (à la racine).
+- Dans fin.py, fais reconnaître ce format par parser_export (ou une fonction appelée par elle)
+  et renvoie la même structure : operations (date, compte, libelle, flux, periode_carte),
+  soldes, encours, periodes_carte, telechargement.
+- flux = crédit − débit (négatif pour une dépense) ; date au format datetime.date.
+- Garde le format CIC existant intact et n'ajoute aucune dépendance (Python standard).
+- Teste avec : python fin.py import echantillon.csv --simuler</pre>
+      </div>
+
+      <details class="faq">
+        <summary>Questions fréquentes</summary>
+        <dl>
+          <dt>Et si j'importe deux fois le même fichier ?</dt>
+          <dd>Aucun souci : chaque opération déjà connue est reconnue et ignorée.</dd>
+          <dt>Que signifie « Carte – non détaillé (provisoire) » ?</dt>
+          <dd>Les achats carte pas encore débités n'apparaissent qu'en total dans l'export : ils sont estimés, puis remplacés par le
+          détail réel à l'import suivant.</dd>
+          <dt>Où sont mes données ?</dt>
+          <dd>Uniquement sur votre ordinateur : dossier « Documents/Mes finances » (base, sauvegardes, relevés importés). Rien n'est
+          envoyé sur Internet.</dd>
+          <dt>Claude peut-il classer à ma place ?</dt>
+          <dd>Oui : dans Claude Code, ouvert dans le dossier du projet, tapez <code>/categoriser</code>. Il classe les opérations en
+          attente, vous pose une question pour les cas ambigus et peut reprendre tout le classement de zéro.</dd>
+        </dl>
+      </details>
+    </details>
+    <div class="grille-2">
+      <article class="carte">
+        <h2>Importer un relevé</h2>
+        <p class="sous">Export CIC « Toutes mes opérations » (.xlsx), ou tout format ajouté par un agent de codage (voir le guide). Les opérations déjà connues sont ignorées et une sauvegarde est faite avant chaque import.</p>
+        <label id="depot" class="depot">
+          <input id="fichier" type="file" accept=".xlsx">
+          <span>Déposer le fichier ici ou cliquer pour choisir</span>
+        </label>
+        <div id="apercu-import"></div>
+      </article>
+      <article class="carte">
+        <h2>Saisir un solde</h2>
+        <p class="sous">Utile pour un compte absent de l'export (espèces, autre banque).</p>
+        <form id="form-solde" class="form-ligne">
+          <select name="compte"></select>
+          <input name="solde" type="number" step="0.01" placeholder="Solde €" required>
+          <input name="date" type="date">
+          <button class="btn">Enregistrer</button>
+        </form>
+        <h3>Derniers soldes connus</h3>
+        <ul id="soldes" class="liste"></ul>
+        <h3>Imports récents</h3>
+        <ul id="imports" class="liste"></ul>
+      </article>
+    </div>
+  </section>
+</main>
+<footer class="pied">
+  <button id="bascule-theme" class="bascule-theme" type="button">
+    <svg class="ico-lune" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    <svg class="ico-soleil" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <span></span>
+  </button>
+</footer>
+<div id="infobulle" class="infobulle" role="tooltip" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

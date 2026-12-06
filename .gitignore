@@ -1,0 +1,15 @@
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+*.xls
+*.csv
+*.ofx
+*.qif
+*.pdf
+sauvegardes/
+imports/
+correspondances.md
+.DS_Store
+Thumbs.db

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d3a34"/>
+      <stop offset="1" stop-color="#292724"/>
+    </linearGradient>
+    <linearGradient id="aire" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb380" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ffb380" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#fond)"/>
+  <rect x="6.5" y="6.5" width="115" height="115" rx="25.5" fill="none" stroke="#f2ead9" stroke-opacity=".08"/>
+  <!-- barres -->
+  <rect x="24" y="74" width="14" height="30" rx="4" fill="#615c51"/>
+  <rect x="44" y="64" width="14" height="40" rx="4" fill="#7e7767"/>
+  <rect x="64" y="70" width="14" height="34" rx="4" fill="#7e7767"/>
+  <rect x="84" y="52" width="14" height="52" rx="4" fill="#908774"/>
+  <!-- courbe qui remonte -->
+  <path d="M22 62 L46 48 L68 56 L104 26 L104 104 L22 104 Z" fill="url(#aire)"/>
+  <path d="M22 62 L46 48 L68 56 L104 26" fill="none" stroke="#ec9255" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M88 24 L106 24 L106 42" fill="none" stroke="#ec9255" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- pastille euro -->
+  <circle cx="40" cy="32" r="15" fill="#f2ead9"/>
+  <path d="M46 25.5a9 9 0 1 0 0 13" fill="none" stroke="#292724" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M30.5 29.5h11M30.5 34.5h11" stroke="#292724" stroke-width="3" stroke-linecap="round"/>
+</svg>
