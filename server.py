@@ -71,7 +71,11 @@ class Handler(BaseHTTPRequestHandler):
                     "SELECT categorie, COUNT(*) FROM operations WHERE type='Dépense' AND date>=date('now','-90 day') "
                     "GROUP BY 1")}
                 cats.sort(key=lambda c: -freq.get(c, 0))
-                return self._json({"categories": cats, **mobile.lister(con), "mois": mois_telephone(con)})
+                # remboursements reçus : catégories de revenu, celles qui parlent de remboursement d'abord
+                rev = [r["nom"] for r in con.execute("SELECT nom FROM categories WHERE type='Revenu' ORDER BY ordre, nom")]
+                rev.sort(key=lambda c: (0 if c.lower().startswith("rembours") else 1 if "rembours" in c.lower()
+                                        else 2 if "proches" in c.lower() else 3))
+                return self._json({"categories": cats, "categories_rembours": rev, **mobile.lister(con), "mois": mois_telephone(con)})
             return self._erreur(404, "introuvable")
         finally:
             con.close()

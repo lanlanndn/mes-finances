@@ -7,6 +7,8 @@
   la ligne de la banque la remplace et reprend sa catégorie si elle n'était pas classée.
 - Les saisies carte déjà couvertes par l'encours carte (achats pas encore détaillés) sont déduites
   de la ligne provisoire, pour ne pas compter deux fois.
+- Un remboursement reçu (sens « rembours ») devient une opération de type Revenu, dans une catégorie
+  de revenu (ex. « Remboursements (santé, achats, ventes) ») ; il est rapproché à l'import comme une dépense.
 - Le téléphone s'authentifie avec un jeton obtenu par un code d'association à usage unique.
 """
 from __future__ import annotations
@@ -97,7 +99,9 @@ def _date(s) -> dt.date:
 
 
 def ajouter(con, d: dict) -> dict:
-    """d = {uid, date, montant, categorie, moyen, libelle?}. Idempotent sur uid (renvois de la file)."""
+    """d = {uid, date, montant, categorie, moyen, sens?, libelle?}. Idempotent sur uid (renvois de la file).
+
+    sens : « depense » (défaut) ou « rembours » (argent reçu, opération de type Revenu)."""
     import fin
     uid = str(d.get("uid") or "").strip()
     if not 8 <= len(uid) <= 64:
@@ -115,31 +119,37 @@ def ajouter(con, d: dict) -> dict:
     moyen = d.get("moyen", "carte")
     if moyen not in MOYENS:
         raise ValueError("moyen de paiement inconnu")
+    sens = d.get("sens") or "depense"
+    if sens not in ("depense", "rembours"):
+        raise ValueError("sens inconnu")
+    type_ = "Revenu" if sens == "rembours" else "Dépense"
     cat = d["categorie"]
-    if fin.types_categories(con).get(cat) != "Dépense":
-        raise ValueError(f"catégorie de dépense inconnue : {cat}")
+    if fin.types_categories(con).get(cat) != type_:
+        raise ValueError(f"catégorie {'de revenu' if type_ == 'Revenu' else 'de dépense'} inconnue : {cat}")
     compte, statut = MOYENS[moyen]
     libelle = fin.norm_libelle(d.get("libelle") or "")[:120] or cat
     # déjà dans un relevé importé ? (saisie faite après coup)
     if statut == "manuel":
-        trouve = _chercher_banque(con, compte, jour, montant)
+        trouve = _chercher_banque(con, compte, jour, fin.flux(type_, montant))
         if trouve:
             return {"ok": True, "deja_dans_releve": dict(trouve)}
     with con:
         cur = con.execute(
             "INSERT INTO operations(date,compte,libelle,montant,type,categorie,statut,source,cle) "
-            "VALUES(?,?,?,?,'Dépense',?,?,'mobile',?)",
-            (jour.isoformat(), compte, libelle, montant, cat, statut, cle))
+            "VALUES(?,?,?,?,?,?,?,'mobile',?)",
+            (jour.isoformat(), compte, libelle, montant, type_, cat, statut, cle))
     return {"ok": True, "id": cur.lastrowid}
 
 
-def _chercher_banque(con, compte: str, jour: dt.date, montant: float):
+def _chercher_banque(con, compte: str, jour: dt.date, flux_: float):
+    """Ligne d'un relevé importé de même sens réel (flux) et même montant, à date proche."""
     a, b = FENETRE
     return con.execute(
-        "SELECT id, date, libelle, categorie FROM operations WHERE compte=? AND type!='Revenu' "
-        "AND source LIKE 'import:%' AND abs(montant-?)<0.005 AND date BETWEEN ? AND ? "
-        "ORDER BY abs(julianday(date)-julianday(?)) LIMIT 1",
-        (compte, montant, (jour + dt.timedelta(days=a)).isoformat(), (jour + dt.timedelta(days=b)).isoformat(),
+        "SELECT id, date, libelle, categorie FROM operations WHERE compte=? AND type!='Interne' "
+        "AND source LIKE 'import:%' "
+        "AND abs((CASE WHEN type IN ('Revenu','Prêt reçu') THEN montant ELSE -montant END)-?)<0.005 "
+        "AND date BETWEEN ? AND ? ORDER BY abs(julianday(date)-julianday(?)) LIMIT 1",
+        (compte, flux_, (jour + dt.timedelta(days=a)).isoformat(), (jour + dt.timedelta(days=b)).isoformat(),
          jour.isoformat())).fetchone()
 
 
@@ -182,7 +192,7 @@ def non_retrouvees(con) -> list[dict]:
 def lister(con, n: int = 40) -> dict:
     nr = {r["id"] for r in non_retrouvees(con)}
     ops = []
-    for r in con.execute("SELECT id, date, compte, libelle, montant, categorie, statut, cle FROM operations "
+    for r in con.execute("SELECT id, date, compte, libelle, montant, type, categorie, statut, cle FROM operations "
                          "WHERE source='mobile' ORDER BY date DESC, id DESC LIMIT ?", (n,)):
         o = dict(r)
         o["uid"] = o.pop("cle").split("|", 1)[1]
@@ -210,11 +220,11 @@ def rapprocher(con, ajout: list[tuple], flux: list[float]) -> dict:
     types = fin.types_categories(con)
     candidats = []   # (priorité, écart, i_ajout, i_manuelle)
     for i, (t, f) in enumerate(zip(ajout, flux)):
-        if f >= 0 or t[4] == "Interne":   # ex. prélèvement mensuel de la carte : jamais une saisie
+        if t[4] == "Interne":   # ex. prélèvement mensuel de la carte : jamais une saisie
             continue
         jb = _date(t[0])
         for j, m in enumerate(manuelles):
-            if abs(abs(f) - m["montant"]) > 0.005:
+            if abs(f - fin.flux(m["type"], m["montant"])) > 0.005:   # même sens et même montant
                 continue
             ecart = (jb - _date(m["date"])).days
             meme = t[1] == m["compte"]
@@ -231,9 +241,9 @@ def rapprocher(con, ajout: list[tuple], flux: list[float]) -> dict:
         pris_m.add(j)
         m, t = manuelles[j], ajout[i]
         res["supprimer"].append(m["id"])
-        reprend = t[6] == "a_classer" and types.get(m["categorie"]) == "Dépense"
+        reprend = t[6] == "a_classer" and types.get(m["categorie"]) == m["type"]
         if reprend:
-            ajout[i] = (t[0], t[1], t[2], t[3], "Dépense", m["categorie"], "ok", None, t[8], t[9], t[10])
+            ajout[i] = (t[0], t[1], t[2], t[3], m["type"], m["categorie"], "ok", None, t[8], t[9], t[10])
         if m["libelle"] and m["libelle"] != m["categorie"]:
             res["notes"][t[10]] = f"Saisie mobile : {m['libelle']}"
         res["detail"].append({"saisie": m["date"], "releve": t[0], "montant": m["montant"], "libelle": t[2],
@@ -245,4 +255,4 @@ def rapprocher(con, ajout: list[tuple], flux: list[float]) -> dict:
 def carte_dans_fenetre(restantes: list[dict], debut: dt.date, fin_: dt.date) -> float:
     """Total des saisies carte non retrouvées couvertes par l'encours [debut, fin_]."""
     return round(sum(m["montant"] for m in restantes
-                     if m["compte"] == "Carte" and debut <= _date(m["date"]) <= fin_), 2)
+                     if m["compte"] == "Carte" and m["type"] == "Dépense" and debut <= _date(m["date"]) <= fin_), 2)

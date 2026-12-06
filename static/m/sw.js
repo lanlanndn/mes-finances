@@ -1,6 +1,6 @@
 /* Service worker : l'appli s'ouvre sans réseau, et la file part en arrière-plan quand c'est possible. */
 importScripts("/m/idb.js");
-const CACHE = "finances-mobile-v2";
+const CACHE = "finances-mobile-v3";
 const COQUILLE = ["/m/", "/m/app.js", "/m/idb.js", "/m/style.css", "/m/manifest.webmanifest",
   "/m/icone-180.png", "/m/icone-192.png", "/m/icone-512.png"];
 

@@ -11,13 +11,20 @@
   font-size: 16px;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --plan: #111510; --surface: #191e18; --surface-2: #222921; --bord: rgba(233, 236, 223, .12);
     --encre: #e9ecdf; --encre-2: #c0c7b4; --muet: #939b88;
     --accent: #8cc29a; --sur-accent: #111510; --accent-doux: rgba(140, 194, 154, .14);
     --bon: #5fae68; --attention: #e2b04d; --critique: #e0604c;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plan: #111510; --surface: #191e18; --surface-2: #222921; --bord: rgba(233, 236, 223, .12);
+  --encre: #e9ecdf; --encre-2: #c0c7b4; --muet: #939b88;
+  --accent: #8cc29a; --sur-accent: #111510; --accent-doux: rgba(140, 194, 154, .14);
+  --bon: #5fae68; --attention: #e2b04d; --critique: #e0604c;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--plan); color: var(--encre); }
@@ -31,6 +38,12 @@ h1 { font-family: var(--serif); font-weight: 600; font-size: 1.7rem; margin: 0; 
 h2 { font-family: var(--serif); font-weight: 600; font-size: 1.25rem; margin: 0 0 6px; }
 .etat { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--bord); background: var(--surface);
   color: var(--encre-2); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: .85rem; }
+.actions-tete { display: flex; align-items: center; gap: 8px; }
+.bascule-theme { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  border: 1px solid var(--bord); background: var(--surface); color: var(--encre-2); padding: 0; }
+.bascule-theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bascule-theme .ico-soleil, .bascule-theme.sombre .ico-lune { display: none; }
+.bascule-theme.sombre .ico-soleil { display: block; }
 .pastille { width: 9px; height: 9px; border-radius: 50%; background: var(--muet); }
 .etat.ok .pastille { background: var(--bon); }
 .etat.attente .pastille { background: var(--attention); }
@@ -58,8 +71,16 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 .montant span { font-family: var(--serif); font-size: 2rem; color: var(--muet); }
 
 .moyens { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; }
-.moyens label, .cats label { position: relative; }
-.moyens input, .cats input { position: absolute; opacity: 0; pointer-events: none; }
+.sens { border: 0; padding: 3px; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+  background: var(--surface-2); border: 1px solid var(--bord); border-radius: 12px; }
+.sens span { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 9px;
+  font-weight: 600; font-size: .95rem; color: var(--muet); }
+.sens input:checked + span { background: var(--surface); color: var(--encre); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.sens input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.saisie.rembours .montant { border-bottom-color: var(--bon); }
+.saisie.rembours .montant input { color: var(--bon); }
+.sens label, .moyens label, .cats label { position: relative; }
+.sens input, .moyens input, .cats input { position: absolute; opacity: 0; pointer-events: none; }
 .moyens span, .cats span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px;
   padding: 8px 10px; border: 1px solid var(--bord); border-radius: 10px; background: var(--surface-2); font-size: .92rem; line-height: 1.2; }
 .moyens input:checked + span, .cats input:checked + span { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; }
@@ -74,6 +95,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 .liste .g b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .liste small { color: var(--muet); font-size: .8rem; }
 .liste .m { font-variant-numeric: tabular-nums; font-weight: 600; }
+.liste .m.recu { color: var(--bon); }
 .liste .x { border: 0; background: none; color: var(--muet); font-size: 1.3rem; width: 40px; height: 40px; border-radius: 8px; }
 .tag { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 99px; background: var(--accent-doux); color: var(--encre-2); margin-left: 4px; }
 .tag.attente { background: color-mix(in srgb, var(--attention) 22%, transparent); }

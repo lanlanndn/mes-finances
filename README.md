@@ -154,6 +154,10 @@ l'import du relevé suivant, celles qui y figurent sont **remplacées automatiqu
 - **Carte / virement** : en attente du relevé, puis remplacées. Les achats carte déjà couverts par l'« encours carte »
   estimé en sont déduits.
 - **Espèces** : définitives (elles n'apparaissent jamais dans un relevé).
+- **Remboursements reçus** (bouton « On m'a remboursé ») : un ami qui vous rend sa part, un remboursement de
+  mutuelle… Ils sont rangés en revenu (catégorie « Remboursements » proposée d'abord) et remplacés de la même façon
+  par la ligne de la banque ; un crédit n'est jamais confondu avec une dépense du même montant.
+- Un bouton soleil / lune bascule entre thème clair et sombre (même choix mémorisé que le tableau de bord).
 - Une saisie jamais retrouvée dans le relevé (mauvais montant, mauvaise date) déclenche une alerte au tableau de
   bord ; elle se supprime depuis l'appli ou l'onglet Opérations.
 

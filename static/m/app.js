@@ -29,7 +29,12 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = fals
 
 let etat = { categories: [], saisies: [], mois: null };
 let toutesCats = false;
-let derniereCat = null;
+let derniereCat = null;        // dernière catégorie choisie, par sens : {depense, rembours}
+let sens = "depense";          // « depense » ou « rembours » (argent reçu)
+const LIBELLES = {
+  depense: { lib: "Où ? (facultatif : boulangerie, Lidl…)", carte: "Carte", vir: "Virement / Wero" },
+  rembours: { lib: "Qui ? (facultatif : Paul, Vinted, mutuelle…)", carte: "Sur la carte", vir: "Virement / Wero" },
+};
 
 /* ---------- serveur ---------- */
 async function appel(chemin) {
@@ -97,8 +102,9 @@ async function rendre() {
 
 function rendreCategories() {
   const zone = $("#cats");
-  const choix = zone.querySelector("input:checked")?.value || derniereCat;
-  let cats = etat.categories || [];
+  let cats = (sens === "rembours" ? etat.categories_rembours : etat.categories) || [];
+  const coche = zone.querySelector("input:checked")?.value;
+  const choix = (coche && cats.includes(coche) ? coche : null) || derniereCat?.[sens] || (sens === "rembours" ? cats[0] : null);
   const visibles = toutesCats ? cats : cats.slice(0, NB_CATS);
   if (choix && !visibles.includes(choix) && cats.includes(choix)) visibles.push(choix);
   zone.replaceChildren(...visibles.map((c) => h("label", {},
@@ -113,10 +119,10 @@ async function rendreListe() {
   const suppr = new Set(file.filter((x) => x.type === "suppr").map((x) => x.uid));
   const locales = file.filter((x) => x.type === "ajout").map((x) => ({
     uid: x.uid, date: x.data.date, libelle: x.data.libelle || x.data.categorie, categorie: x.data.categorie,
-    montant: +x.data.montant, moyen: x.data.moyen, etat: "local" }));
+    montant: +x.data.montant, moyen: x.data.moyen, recu: x.data.sens === "rembours", etat: "local" }));
   const connues = new Set(locales.map((x) => x.uid));
   const serveur = (etat.saisies || []).filter((x) => !connues.has(x.uid) && !suppr.has(x.uid))
-    .map((x) => ({ ...x, moyen: COMPTE_MOYEN[x.compte] }));
+    .map((x) => ({ ...x, moyen: COMPTE_MOYEN[x.compte], recu: x.type === "Revenu" }));
   const tout = [...locales, ...serveur].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25);
   const ETATS = { local: ["pas encore envoyée", "attente"], en_attente: ["attend le relevé", ""],
     definitive: ["espèces", ""], non_retrouvee: ["absente du relevé", "ko"] };
@@ -124,7 +130,7 @@ async function rendreListe() {
     h("div", { class: "g" }, h("b", {}, x.libelle),
       h("small", {}, `${dateCourte(x.date)} · ${x.categorie} · ${MOYENS[x.moyen] || ""}`,
         h("span", { class: "tag " + ETATS[x.etat][1] }, ETATS[x.etat][0]))),
-    h("span", { class: "m" }, eur(x.montant)),
+    h("span", { class: "m" + (x.recu ? " recu" : "") }, (x.recu ? "+ " : "") + eur(x.montant)),
     h("button", { class: "x", type: "button", "aria-label": `Supprimer ${x.libelle} ${eur(x.montant)}`,
       onclick: () => supprimer(x) }, "×")));
   const rej = rejets.slice(0, 3).map((x) => h("li", {},
@@ -165,24 +171,56 @@ async function ajouter(e) {
   msg.className = "msg erreur";
   if (!(montant > 0)) { msg.textContent = "Indique un montant."; $("#montant").focus(); return; }
   if (!cat) { msg.textContent = "Choisis une catégorie."; return; }
-  const data = { montant: Math.round(montant * 100) / 100, categorie: cat,
+  const data = { montant: Math.round(montant * 100) / 100, categorie: cat, sens,
     moyen: document.querySelector("input[name=moyen]:checked").value,
     libelle: $("#libelle").value.trim(), date: $("#date").value || aujourdhui() };
   const file = (await IDB.get("file")) || [];
   file.push({ type: "ajout", uid: uid(), data });
   await IDB.set("file", file);
-  derniereCat = cat;
-  await IDB.set("derniere", { cat, moyen: data.moyen });
+  derniereCat = { ...derniereCat, [sens]: cat };
+  await IDB.set("derniere", { cat: derniereCat, moyen: data.moyen });
   $("#montant").value = ""; $("#libelle").value = ""; $("#date").value = aujourdhui();
   msg.className = "msg";
-  msg.textContent = `${eur(data.montant)} · ${cat} enregistrée.`;
+  msg.textContent = sens === "rembours" ? `+ ${eur(data.montant)} reçus · ${cat} : enregistré.`
+    : `${eur(data.montant)} · ${cat} enregistrée.`;
   await rendreListe();
   demanderEnvoiArrierePlan();
   rafraichir();
 }
 
+function changerSens(s) {
+  sens = s;
+  const L = LIBELLES[s];
+  $("#form").classList.toggle("rembours", s === "rembours");
+  $("#libelle").placeholder = L.lib;
+  $("#lib-carte").textContent = L.carte;
+  $("#lib-virement").textContent = L.vir;
+  $("#montant").setAttribute("aria-label", s === "rembours" ? "Montant reçu en euros" : "Montant en euros");
+  if (s === "rembours") document.querySelector("input[name=moyen][value=virement]").checked = true;
+  $("#msg").textContent = "";
+  toutesCats = false;
+  $("#cats").replaceChildren();
+  rendreCategories();
+}
+
+/* ---------- thème clair / sombre (même réglage que le tableau de bord) ---------- */
+const themeSombre = () => (document.documentElement.dataset.theme
+  || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+function majTheme() {
+  const sombre = themeSombre(), b = $("#bascule-theme");
+  b.classList.toggle("sombre", sombre);
+  b.setAttribute("aria-label", sombre ? "Passer au thème clair" : "Passer au thème sombre");
+  document.querySelector("meta[name=theme-color]").content = sombre ? "#111510" : "#2f5a3c";
+}
+function basculerTheme() {
+  const t = themeSombre() ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("fin-theme", t); } catch { /* stockage indisponible */ }
+  majTheme();
+}
+
 async function supprimer(x) {
-  if (!confirm(`Supprimer « ${x.libelle} » (${eur(x.montant)}) ?`)) return;
+  if (!confirm(`Supprimer « ${x.libelle} » (${x.recu ? "+ " : ""}${eur(x.montant)}) ?`)) return;
   let file = (await IDB.get("file")) || [];
   if (x.etat === "local") file = file.filter((f) => f.uid !== x.uid);
   else file.push({ type: "suppr", uid: x.uid });
@@ -231,10 +269,14 @@ async function demarrer() {
   $("#form").addEventListener("submit", ajouter);
   $("#plus-cats").addEventListener("click", () => { toutesCats = true; rendreCategories(); });
   $("#etat").addEventListener("click", rafraichir);
+  $("#bascule-theme").addEventListener("click", basculerTheme);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", majTheme);
+  majTheme();
+  document.querySelectorAll("input[name=sens]").forEach((el) => el.addEventListener("change", () => changerSens(el.value)));
   $("#form-associer").addEventListener("submit", (e) => { e.preventDefault(); associer($("#code").value.trim()); });
   const der = await IDB.get("derniere");
   if (der) {
-    derniereCat = der.cat;
+    derniereCat = typeof der.cat === "string" ? { depense: der.cat } : der.cat || {};
     const r = document.querySelector(`input[name=moyen][value="${der.moyen}"]`);
     if (r) r.checked = true;
   }
