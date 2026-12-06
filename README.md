@@ -1,115 +1,117 @@
 # Mes finances
 
-Un tableau de bord de finances personnelles **100 % local** : vous importez l'export de votre banque une fois par mois,
-les opérations sont classées automatiquement, et vous suivez budgets, habitudes, défis et rapports mensuels dans votre
-navigateur. Pensé pour les étudiants et les petits budgets, utilisable par tous.
+A **100% local** personal finance dashboard: import your bank's export once a month, transactions are categorised
+automatically, and you follow budgets, habits, challenges and monthly reports in your browser. Built for students and
+tight budgets, usable by anyone.
 
-- **Aucune donnée ne quitte votre ordinateur** : base SQLite dans `Documents/Mes finances/`, serveur sur `127.0.0.1`.
-- **Aucune dépendance** : Python 3.10+ standard, rien à installer d'autre.
-- **Windows, macOS et Linux.**
-- Thème clair et sombre (bouton en bas de page).
+- **No data leaves your computer**: SQLite database in `Documents/Mes finances/`, server on `127.0.0.1`.
+- **No dependencies**: standard Python 3.10+, nothing else to install.
+- **Windows, macOS and Linux.**
+- Light and dark theme (button at the bottom of the page).
+- **The interface is in French** (it was built for a French bank, the CIC). Category names are editable in the
+  Settings tab (« Réglages »).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/captures/tableau-sombre.webp">
-    <img src="docs/captures/tableau-clair.webp" alt="Tableau de bord : solde du mois, train de vie, argent disponible, autonomie, revenus et train de vie par mois, évolution de l'argent disponible" width="100%">
+    <img src="docs/captures/tableau-clair.webp" alt="Dashboard: balance of the month, cost of living, available money, runway, income and spending per month, available money over time" width="100%">
   </picture>
   <br>
-  <sub><b>Tableau de bord</b> · indicateurs du mois écoulé et tendances sur six mois (thème clair ou sombre selon celui de GitHub)</sub>
+  <sub><b>Dashboard</b> · figures for the last full month and six-month trends (light or dark, following your GitHub theme)</sub>
 </p>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/captures/budgets.webp" alt="Onglet Budgets : jauge du train de vie et jauges par catégorie avec l'historique des six derniers mois" width="100%">
-      <p align="center"><sub><b>Budgets</b> · une jauge par poste, ✓/✗ sur les six derniers mois</sub></p>
+      <img src="docs/captures/budgets.webp" alt="Budgets tab: cost-of-living gauge and one gauge per category with the last six months" width="100%">
+      <p align="center"><sub><b>Budgets</b> · one gauge per category, ✓/✗ over the last six months</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/captures/import.webp" alt="Onglet Import : guide pas à pas et marche à suivre pour faire ajouter une autre banque par un agent de codage" width="100%">
-      <p align="center"><sub><b>Import</b> · le guide affiché au premier lancement, avec la demande à copier pour un agent de codage</sub></p>
+      <img src="docs/captures/import.webp" alt="Import tab: step-by-step guide and how to have a coding agent add another bank" width="100%">
+      <p align="center"><sub><b>Import</b> · the guide shown on first launch, with a ready-to-copy request for a coding agent</sub></p>
     </td>
   </tr>
 </table>
 
-<p align="center"><sub>Captures réalisées avec des données entièrement fictives.</sub></p>
+<p align="center"><sub>Screenshots made with entirely fictitious data.</sub></p>
 
 ## Installation
 
-1. Installez **Python 3.10 ou plus récent** :
-   - Windows : https://www.python.org/downloads/ (cochez « Add python.exe to PATH » pendant l'installation) ;
-   - macOS : `brew install python` ou l'installeur de python.org ;
-   - Linux : déjà présent sur la plupart des distributions (`python3 --version`).
-2. Téléchargez le projet : bouton **Code → Download ZIP** sur GitHub (puis décompressez), ou
+1. Install **Python 3.10 or later**:
+   - Windows: https://www.python.org/downloads/ (tick “Add python.exe to PATH” during installation);
+   - macOS: `brew install python` or the python.org installer;
+   - Linux: already present on most distributions (`python3 --version`).
+2. Download the project: **Code → Download ZIP** on GitHub (then unzip), or
    `git clone https://github.com/lanlanndn/mes-finances.git`.
-3. Lancez le tableau de bord :
-   - **Windows** : double-cliquez sur `Mes finances.bat` ;
-   - **macOS / Linux** : `python3 lancer.py` dans le dossier du projet.
+3. Start the dashboard:
+   - **Windows**: double-click `Mes finances.bat`;
+   - **macOS / Linux**: run `python3 lancer.py` in the project folder.
 
-   Le navigateur s'ouvre sur http://127.0.0.1:8790. Fermez la fenêtre du terminal pour arrêter.
+   Your browser opens http://127.0.0.1:8790. Close the terminal window to stop it.
 
-Au premier lancement, la page **Import** s'ouvre avec un guide pas à pas.
+On first launch, the **Import** page opens with a step-by-step guide.
 
-## Utilisation mensuelle (≈ 5 minutes)
+## Monthly routine (≈ 5 minutes)
 
-1. Exportez vos opérations depuis le site de votre banque (voir ci-dessous).
-2. Onglet **Import** : déposez le fichier → aperçu → confirmer. Les opérations déjà connues sont ignorées et une
-   sauvegarde est faite avant chaque import.
-3. Onglet **À classer** : choisissez la catégorie des nouveaux commerçants. Chaque choix est mémorisé.
-4. Lisez le **Tableau de bord** et le **Rapport** du mois écoulé.
+1. Export your transactions from your bank's website (see below).
+2. **Import** tab: drop the file → preview → confirm. Transactions already known are skipped, and a backup is made
+   before every import.
+3. **À classer** tab (“to categorise”): pick a category for new merchants. Every choice is remembered.
+4. Read the **Dashboard** and the **Report** for the past month.
 
-## Banques prises en charge
+## Supported banks
 
-| Banque | Export à utiliser |
+| Bank | Export to use |
 |---|---|
-| CIC | « Toutes mes opérations », format Excel (.xlsx) : comptes, détail carte, livrets, soldes et encours carte |
+| CIC | « Toutes mes opérations », Excel format (.xlsx): accounts, card details, savings accounts, balances and pending card total |
+| CIC | « Cartes encours » (.xlsx, any time in the month): detail of card payments not yet debited. They replace the estimate and stay counted as “card to be debited” until the debit date |
 
-**Votre banque n'y est pas ?** Faites ajouter son format par un agent de codage (Claude Code, Cursor, GitHub Copilot…) :
+**Your bank isn't listed?** Have a coding agent (Claude Code, Cursor, GitHub Copilot…) add its format:
 
-1. Exportez vos opérations en **CSV** ou **OFX** (un relevé PDF ne convient pas).
-2. Faites un **échantillon anonymisé** : ~20 lignes avec l'en-tête ; remplacez nom, IBAN et numéros de compte.
-3. Ouvrez le dossier du projet dans l'agent et demandez-lui d'ajouter ce format à `parser_export` dans `fin.py`.
-   Dans **Claude Code**, le skill fourni s'en charge : tapez `/ajouter-banque`.
-4. Vérifiez avec `python fin.py import echantillon.csv --simuler`, puis importez normalement.
+1. Export your transactions as **CSV** or **OFX** (a PDF statement won't work).
+2. Make an **anonymised sample**: ~20 rows with the header; replace your name, IBAN and account numbers.
+3. Open the project folder in the agent and ask it to add this format to `parser_export` in `fin.py`.
+   In **Claude Code**, the bundled skill does it: type `/ajouter-banque`.
+4. Check with `python fin.py import sample.csv --simuler`, then import normally.
 
-Le texte exact de la demande à copier est dans le guide de l'onglet Import. Un lecteur qui fonctionne pour vous servira
-aussi aux autres : les pull requests sont bienvenues.
+The exact request to copy is in the Import tab's guide. A parser that works for you will help others too: pull
+requests are welcome.
 
-## Classement des opérations
+## Categorisation
 
-Ordre appliqué à l'import : **règles manuelles** → **mémoire des commerçants** déjà classés → **règles de base**
-(grandes enseignes : supermarchés, transports, streaming…) → « À classer » avec une suggestion.
-Une base neuve démarre avec une vingtaine de catégories courantes, modifiables dans **Réglages**.
+Order applied at import: **manual rules** → **memory of merchants** already categorised → **base rules** (big chains:
+supermarkets, transport, streaming…) → « À classer » with a suggestion.
+A new database starts with about twenty common categories, editable in **Réglages** (Settings).
 
-Avec **Claude Code** ouvert dans le dossier du projet, `/categoriser` classe les opérations en attente, crée des règles
-réutilisables, vous pose une seule question pour les cas ambigus, et peut **refaire toute la catégorisation** avec de
-nouvelles catégories (après une sauvegarde). Les skills sont dans `.claude/skills/`.
+With **Claude Code** open in the project folder, `/categoriser` categorises pending transactions, creates reusable
+rules, asks you a single question for ambiguous cases, and can **redo the whole categorisation** with new categories
+(after a backup). The skills live in `.claude/skills/`.
 
-Astuce : pour que les virements entre vos propres comptes soient exclus des calculs, classez-en un dans
-« Virement interne » avec une règle à votre nom : `python fin.py classer ID "Virement interne" --regle "\bprenom nom\b"`.
+Tip: to keep transfers between your own accounts out of the figures, put one in « Virement interne » (internal
+transfer) with a rule on your name: `python fin.py classer ID "Virement interne" --regle "\bfirstname lastname\b"`.
 
-## Ce que propose le tableau de bord
+## What the dashboard offers
 
-- **Tableau de bord** : solde du mois, train de vie vs budget, argent disponible, évolution du patrimoine, autonomie au
-  rythme actuel, budget par catégorie, plus grosses dépenses, dépenses récurrentes.
-- **Budgets** : jauges par poste avec le rythme attendu à date et l'historique des 6 derniers mois.
-- **Habitudes** : commerçants récurrents (≥ 3 mois sur 6 ou ≥ 6 passages), coût mensuel et annuel, suivi des
-  habitudes « à couper » et de l'économie réalisée.
-- **Défis** : jusqu'à 5 défis mensuels (limite en euros ou en nombre de fois), suggérés à partir de vos dérapages.
-- **Rapports** : un rapport par mois complet, imprimable en PDF.
-- **Simulateur** : un curseur par catégorie, projection de l'argent disponible jusqu'à une date cible, « Appliquer comme
-  budgets ». Gère une mensualité de scolarité éventuelle (Réglages ; 0 = aucune) et déduit les mensualités des
-  prêts enregistrés.
-- **Prêts** : vos prêts en cours (étudiant, auto, conso, immobilier…) avec leur échéancier : dette restante,
-  prochaine échéance, mensualités restantes, coût des intérêts, courbe de la dette et échéancier complet.
+- **Tableau de bord** (dashboard): balance of the month, cost of living vs budget, available money, net worth over
+  time, runway at the current pace, budget per category, biggest expenses, recurring expenses.
+- **Budgets**: one gauge per category with the expected pace to date and the last 6 months.
+- **Habitudes** (habits): recurring merchants (≥ 3 months out of 6 or ≥ 6 visits), monthly and yearly cost, tracking of
+  habits you want to cut and the money saved.
+- **Défis** (challenges): up to 5 monthly challenges (a euro limit or a number of times), suggested from your overspending.
+- **Rapports** (reports): one report per full month, printable to PDF.
+- **Simulateur** (simulator): one slider per category, projection of available money up to a target date, “apply as
+  budgets”. Handles an optional tuition instalment (Settings; 0 = none) and deducts the instalments of recorded loans.
+- **Prêts** (loans): your current loans (student, car, consumer, mortgage…) with their schedule: remaining debt, next
+  instalment, instalments left, interest cost, debt curve and full schedule.
 
-### Prêts en cours
+### Current loans
 
-Deux façons d'ajouter un prêt dans l'onglet **Prêts** :
+Two ways to add a loan in the **Prêts** tab:
 
-- **Formulaire** : montant, taux, date de déblocage, durée totale et différé éventuel (total : les intérêts
-  s'ajoutent au capital ; partiel : seuls les intérêts sont payés). L'échéancier à mensualités constantes est
-  calculé ; il peut différer de quelques centimes de celui de la banque.
-- **Import CSV** de l'échéancier exact (tableau d'amortissement de la banque recopié dans un tableur) :
+- **Form**: amount, rate, disbursement date, total duration and optional deferral (total: interest is added to the
+  principal; partial: only interest is paid). A constant-instalment schedule is computed; it may differ by a few
+  cents from the bank's.
+- **CSV import** of the exact schedule (the bank's amortisation table copied into a spreadsheet):
 
   ```
   date;evenement;montant;capital;interets;capitalise;capital_restant
@@ -118,95 +120,107 @@ Deux façons d'ajouter un prêt dans l'onglet **Prêts** :
   15/12/2024;echeance;437,75;429,40;8,35;0;9587,26
   ```
 
-  `evenement` : `deblocage` (fonds versés), `differe` (échéance pendant un différé), `echeance` (mensualité).
-  `capitalise` = 1 quand les intérêts sont ajoutés au capital au lieu d'être payés. Seules `date` et `montant`
-  sont obligatoires ; virgule ou point décimal, séparateur `;` `,` ou tabulation. Modèle : bouton de l'onglet
-  ou `python fin.py pret-modele`.
+  `evenement`: `deblocage` (funds paid out), `differe` (instalment during a deferral), `echeance` (regular
+  instalment). `capitalise` = 1 when interest is added to the principal instead of being paid. Only `date` and
+  `montant` are required; comma or dot decimals, `;` `,` or tab separator. Template: button in the tab or
+  `python fin.py pret-modele`.
 
-![Onglet Prêts](docs/captures/prets.webp)
+![Loans tab](docs/captures/prets.webp)
 
-Une fois un prêt enregistré :
+Once a loan is recorded:
 
-- le **patrimoine net** utilise la dette réelle (capital restant dû + intérêts courus) au lieu du prêt reçu ;
-- le **simulateur** et l'**autonomie** déduisent chaque mensualité à venir, et une alerte prévient quand la
-  première mensualité arrive dans les 12 mois ;
-- si vous indiquez le **libellé sur le relevé** (n° du prêt, « échéance prêt »…), les mensualités prélevées sont
-  classées « Remboursement de prêt » et ne comptent pas comme une dépense : seuls leurs **intérêts** comptent, en
-  « Intérêts d'emprunt » (calculés depuis l'échéancier). Les lignes de déblocage ne sont jamais concernées.
+- **net worth** uses the real debt (remaining principal + accrued interest) instead of the amount received;
+- the **simulator** and the **runway** deduct every upcoming instalment, and an alert warns you when the first
+  instalment is less than 12 months away;
+- if you enter the **label shown on the statement** (loan number, “loan instalment”…), the instalments taken are
+  categorised « Remboursement de prêt » (loan repayment) and don't count as spending: only their **interest** counts,
+  as « Intérêts d'emprunt » (computed from the schedule). Disbursement lines are never affected.
 
-| Indicateur | Calcul |
+| Figure | Calculation |
 |---|---|
-| Solde du mois | revenus − dépenses |
-| Train de vie | dépenses hors scolarité, comparées au total des budgets |
-| Disponible | comptes + livrets + espèces − carte à débiter |
-| Patrimoine net | disponible − dette des prêts enregistrés (à défaut : prêt étudiant reçu) |
-| Autonomie | disponible épuisé mois par mois par le déficit moyen et les mensualités de prêt à venir |
-| Économies depuis le plan | Σ (train de vie de référence − train de vie du mois), si une référence est définie |
+| Balance of the month | income − spending |
+| Cost of living | spending excluding tuition, compared with the sum of budgets |
+| Available | accounts + savings + cash − card to be debited |
+| Net worth | available − debt of recorded loans (otherwise: student loan received) |
+| Runway | available money drawn down month by month by the average deficit and upcoming loan instalments |
+| Savings since the plan | Σ (reference cost of living − cost of living of the month), if a reference is set |
 
-## Saisie depuis le téléphone (facultatif)
+## Logging expenses from your phone (optional)
 
-Une petite appli web (`/m/`) permet de noter une dépense au moment de l'achat, depuis le téléphone. Elle
-s'installe sur l'écran d'accueil, **fonctionne sans réseau** (les saisies attendent dans le téléphone) et les envoie
-au PC dès qu'il est joignable. Les dépenses apparaissent tout de suite dans le tableau de bord et les budgets ; à
-l'import du relevé suivant, celles qui y figurent sont **remplacées automatiquement** par la ligne de la banque
-(même montant, date proche) : aucun doublon.
+A small web app (`/m/`) lets you note an expense right when you pay, from your phone. It installs on the home screen,
+**works offline** (entries wait on the phone) and sends them to the computer as soon as it can be reached. Expenses
+show up immediately in the dashboard and budgets; when you import the next statement, those it contains are
+**replaced automatically** by the bank's line (same amount, close date): no duplicates.
 
-- **Carte / virement** : en attente du relevé, puis remplacées. Les achats carte déjà couverts par l'« encours carte »
-  estimé en sont déduits.
-- **Espèces** : définitives (elles n'apparaissent jamais dans un relevé).
-- **Remboursements reçus** (bouton « On m'a remboursé ») : un ami qui vous rend sa part, un remboursement de
-  mutuelle… Ils sont rangés en revenu (catégorie « Remboursements » proposée d'abord) et remplacés de la même façon
-  par la ligne de la banque ; un crédit n'est jamais confondu avec une dépense du même montant.
-- Un bouton soleil / lune bascule entre thème clair et sombre (même choix mémorisé que le tableau de bord).
-- Une saisie jamais retrouvée dans le relevé (mauvais montant, mauvaise date) déclenche une alerte au tableau de
-  bord ; elle se supprime depuis l'appli ou l'onglet Opérations.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/captures/telephone-saisie.webp" alt="Phone app, light theme: expense / reimbursement switch, amount, payment method, categories, label, date and Add button" width="100%">
+      <p align="center"><sub><b>Entry</b> · amount, payment method, category, done</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/captures/telephone-mois.webp" alt="Phone app, dark theme: spending of the month against budget per category, then the latest entries with their status" width="100%">
+      <p align="center"><sub><b>This month</b> · budget gauges and latest entries (dark theme)</sub></p>
+    </td>
+  </tr>
+</table>
 
-Le téléphone joint le PC par **[Tailscale](https://tailscale.com)** (réseau privé chiffré entre vos appareils, gratuit
-pour un usage personnel). Le serveur continue de n'écouter que sur `127.0.0.1` : Tailscale lui relaie seulement les
-requêtes de vos appareils, et seules l'appli `/m/` et son API (protégée par un jeton) y répondent.
+- **Card / transfer**: pending until the statement arrives, then replaced. Card purchases already covered by the
+  estimated pending card total are deducted from it.
+- **Cash**: final (cash never shows up on a statement).
+- **Reimbursements received** (« On m'a remboursé » button): a friend paying back their share, a health-insurance
+  refund… They are stored as income (the « Remboursements » category comes first) and replaced the same way by the
+  bank's line; money received is never mistaken for an expense of the same amount.
+- A sun / moon button switches between light and dark theme (same remembered choice as the dashboard).
+- An entry never found in the statement (wrong amount, wrong date) raises an alert on the dashboard; delete it from
+  the app or the Opérations tab.
 
-1. Installez Tailscale sur le PC et sur le téléphone, connectés au même compte.
-2. Sur le PC, publiez le tableau de bord dans votre réseau Tailscale :
-   `tailscale serve --bg 8790` (sous Linux : `sudo tailscale up --operator=$USER` d'abord). Acceptez l'activation
-   des certificats HTTPS si elle est proposée.
-3. Onglet **Import** → carte **Téléphone** : l'adresse de l'appli s'affiche (`https://<pc>.<tailnet>.ts.net/m/`).
-   Cliquez sur « Associer un téléphone » : un code à 6 chiffres (et un QR code si `qrencode` est installé) est
-   valable 10 minutes, une seule fois.
-4. Sur le téléphone, ouvrez l'adresse, **ajoutez-la à l'écran d'accueil**, ouvrez l'appli installée et tapez le code.
-   Sur iPhone, faites l'ajout à l'écran d'accueil *avant* d'associer : l'appli installée ne partage pas les données
-   de Safari.
+The phone reaches the computer through **[Tailscale](https://tailscale.com)** (an encrypted private network between
+your devices, free for personal use). The server still listens only on `127.0.0.1`: Tailscale only relays requests
+from your own devices, and only the `/m/` app and its API (protected by a token) answer them.
 
-Si le téléphone ne trouve pas l'adresse `….ts.net` (fréquent sur iPhone), ajoutez un serveur DNS global dans la
-console Tailscale (DNS → Nameservers) et activez « Override DNS servers ». Ce réglage s'applique aussi au PC :
-pour qu'il garde son propre DNS (filtrage, DNS de la box…), lancez-y `tailscale set --accept-dns=false`.
+1. Install Tailscale on the computer and on the phone, signed in to the same account.
+2. On the computer, publish the dashboard on your Tailscale network:
+   `tailscale serve --bg 8790` (on Linux: `sudo tailscale up --operator=$USER` first). Accept enabling HTTPS
+   certificates if asked.
+3. **Import** tab → **Téléphone** card: the app's address is shown (`https://<pc>.<tailnet>.ts.net/m/`).
+   Click « Associer un téléphone » (pair a phone): a 6-digit code (plus a QR code if `qrencode` is installed) is
+   valid for 10 minutes, once.
+4. On the phone, open the address, **add it to the home screen**, open the installed app and type the code.
+   On iPhone, add it to the home screen *before* pairing: the installed app doesn't share Safari's data.
 
-## Ligne de commande
+If the phone can't find the `….ts.net` address (common on iPhone), add a global DNS server in the Tailscale console
+(DNS → Nameservers) and enable “Override DNS servers”. This setting also applies to the computer: to keep its own DNS
+(filtering, your router's DNS…), run `tailscale set --accept-dns=false` on it.
 
-`python fin.py <commande>` (`py fin.py` sous Windows) :
+## Command line
+
+`python fin.py <command>` (`py fin.py` on Windows):
 
 ```
-serve [--port 8790]                      lance le serveur sans ouvrir le navigateur
-import FICHIER [--simuler]               importe un export (aperçu seul avec --simuler)
-a-classer                                opérations en attente (id, suggestion)
-classer ID[,ID…] "Catégorie" [--regle auto|REGEX]
+serve [--port 8790]                      start the server without opening the browser
+import FILE [--simuler]                  import an export (preview only with --simuler)
+a-classer                                pending transactions (id, suggestion)
+classer ID[,ID…] "Category" [--regle auto|REGEX]
 valider-suggestions ID[,ID…]
-categories | budget "Catégorie" 50 | categorie-ajouter "Nom" Dépense 20
-solde "Compte courant" 812.40 [AAAA-MM-JJ]
-resume [AAAA-MM] | rapport [AAAA-MM] | habitudes
-param [CLE VALEUR] | regles | correspondances | sauvegarde
-prets                                    prêts en cours (dette, prochaine échéance)
-pret-import FICHIER.csv "Nom" [--preteur X] [--motif LIBELLÉ] [--taux 1.2]
-pret-calcul "Nom" MONTANT TAUX AAAA-MM-JJ DUREE [--differe N] [--partiel] [--motif LIBELLÉ]
-pret-motif ID LIBELLÉ | pret-supprimer ID | pret-modele
+categories | budget "Category" 50 | categorie-ajouter "Name" Dépense 20
+solde "Compte courant" 812.40 [YYYY-MM-DD]
+resume [YYYY-MM] | rapport [YYYY-MM] | habitudes
+param [KEY VALUE] | regles | correspondances | sauvegarde
+prets                                    current loans (debt, next instalment)
+pret-import FILE.csv "Name" [--preteur X] [--motif LABEL] [--taux 1.2]
+pret-calcul "Name" AMOUNT RATE YYYY-MM-DD DURATION [--differe N] [--partiel] [--motif LABEL]
+pret-motif ID LABEL | pret-supprimer ID | pret-modele
 ```
 
-## Données et confidentialité
+## Data and privacy
 
-Tout est stocké dans `Documents/Mes finances/` (modifiable avec la variable d'environnement `FIN_DATA`) :
-`finances.db` (la base), `sauvegardes/` (30 dernières copies, une avant chaque import), `imports/` (relevés importés),
-`correspondances.md` (mémoire de classement lisible). Le serveur n'écoute que sur votre machine (la saisie mobile passe par Tailscale, voir plus haut). Les fichiers bancaires
-(`*.xlsx`, `*.csv`, `*.ofx`, `*.db`…) sont exclus de git : ne les publiez jamais.
+Everything is stored in `Documents/Mes finances/` (change it with the `FIN_DATA` environment variable):
+`finances.db` (the database), `sauvegardes/` (last 30 backups, one before each import), `imports/` (imported
+statements), `correspondances.md` (readable categorisation memory). The server only listens on your machine (phone
+entries go through Tailscale, see above). Bank files (`*.xlsx`, `*.csv`, `*.ofx`, `*.db`…) are excluded from git:
+never publish them.
 
-## Licence
+## License
 
-MIT, voir [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

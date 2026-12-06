@@ -417,7 +417,8 @@ def montant_pour(type_: str, flux_: float) -> float:
 
 def parser_export(path: Path) -> dict:
     lignes = lire_xlsx(path)
-    res = {"telechargement": None, "operations": [], "soldes": [], "encours": [], "periodes_carte": set()}
+    res = {"telechargement": None, "operations": [], "soldes": [], "encours": [], "periodes_carte": set(),
+           "encours_detaille": []}   # montants d'encours détaillés pas encore débités (export « Cartes encours »)
     compte = None
     periode = None
     colonnes = None
@@ -463,8 +464,14 @@ def parser_export(path: Path) -> dict:
         m = re.match(r"Encours débité le (\d{1,2}) (\S+) (\d{4})", t0)
         if m:
             compte = "Carte"
-            periode = f"{int(m[3]):04d}-{MOIS_FR[sans_accents(m[2].lower())]:02d}"
+            mois_n = MOIS_FR[sans_accents(m[2].lower())]
+            periode = f"{int(m[3]):04d}-{mois_n:02d}"
             res["periodes_carte"].add(periode)
+            # débit encore à venir : ce montant reste à déduire du disponible (« Encours carte »)
+            debit = dt.date(int(m[3]), mois_n, int(m[1]))
+            val = next((montant_fr(c) for c in cells[1:] if montant_fr(c) is not None), None)
+            if val is not None and res["telechargement"] and debit > res["telechargement"]:
+                res["encours_detaille"].append(val)
             colonnes = None
             continue
         if t0 in ("Date d'opération", "Date"):
@@ -583,7 +590,8 @@ def importer(con, path: Path, simuler: bool = False) -> dict:
             con.execute("INSERT OR REPLACE INTO soldes VALUES(?,?,?,?)", (d.isoformat(), c, v, source))
         if data["soldes"]:  # encours carte à débiter (0 si l'export n'en mentionne pas)
             con.execute("INSERT OR REPLACE INTO soldes VALUES(?,?,?,?)",
-                        (tel.isoformat(), "Encours carte", round(-sum(abs(v) for _, v in data["encours"]), 2), source))
+                        (tel.isoformat(), "Encours carte", round(-sum(abs(v) for _, v in data["encours"])
+                                                                  - sum(abs(v) for v in data["encours_detaille"]), 2), source))
         if ajout:
             plus_ancien = min(a[0] for a in ajout)[:7]
             con.execute("UPDATE params SET valeur=? WHERE cle='debut_suivi' AND valeur>?", (plus_ancien, plus_ancien))
