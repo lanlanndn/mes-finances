@@ -195,7 +195,7 @@ function graphLignes(el, points, series) {
     reticule.setAttribute("x1", x(i)); reticule.setAttribute("x2", x(i)); reticule.setAttribute("visibility", "visible");
     marques.forEach((mk, k) => { mk.setAttribute("cx", x(i)); mk.setAttribute("cy", y(p[series[k].cle])); mk.setAttribute("visibility", "visible"); });
     montrerBulle(ev, `fin ${moisLong(p.mois)}` + (p.date.slice(8) !== "31" && p.date.slice(8) !== "30" ? ` (au ${dateFr(p.date)})` : ""),
-      [...series.map((sr) => [sr.nom, eur(p[sr.cle]), css(sr.couleur)]), ["Compte courant", eur(p.courant)], ["Prêt reçu cumulé", eur(p.pret_recu)]]);
+      [...series.map((sr) => [sr.nom, eur(p[sr.cle]), css(sr.couleur)]), ["Compte courant", eur(p.courant)], [etat.dash?.prets ? "Dette de prêt" : "Prêt reçu cumulé", eur(p.pret_recu)]]);
   });
   zone.addEventListener("pointerleave", () => { cacherBulle(); reticule.setAttribute("visibility", "hidden"); marques.forEach((mk) => mk.setAttribute("visibility", "hidden")); });
   svg.append(zone);
@@ -247,11 +247,11 @@ function rendreTableau(d) {
       rythme.variation_patrimoine === null ? "—" : eurSigne(rythme.variation_patrimoine) + "/mois",
       rythme.variation_patrimoine === null ? null : etatTexte(rythme.variation_patrimoine >= 0,
         rythme.variation_patrimoine >= 0 ? "Ton patrimoine progresse" : "Ton patrimoine fond"),
-      h("div", { class: "det" }, `Patrimoine net ${eur(b.patrimoine_net)} (prêt reçu ${eur(b.pret_recu)})`)),
+      h("div", { class: "det" }, `Patrimoine net ${eur(b.patrimoine_net)} (${d.prets ? "dette de prêt" : "prêt reçu"} ${eur(b.pret_recu)})`)),
     d.epuisement
       ? kpi("Autonomie au rythme actuel", `≈ ${fmt0.format(d.epuisement.mois)} mois`,
           etatTexte(false, `Disponible à zéro vers ${dateMois(d.epuisement.date)}`),
-          h("div", { class: "det" }, (+P.pret_total > 0 ? (b.pret_recu >= +P.pret_total - 1 ? "Prêt étudiant entièrement débloqué, plus de renfort à attendre." : "Sans nouveau déblocage du prêt.") : "Sans nouveau revenu exceptionnel.") + ` Déficit moyen ${eur(rythme.deficit_total)}/mois, scolarité comprise.`))
+          h("div", { class: "det" }, (d.prets ? (d.epuisement.avec_prets ? "Mensualités de prêt comprises." : "Avant même les mensualités de prêt.") : +P.pret_total > 0 ? (b.pret_recu >= +P.pret_total - 1 ? "Prêt étudiant entièrement débloqué, plus de renfort à attendre." : "Sans nouveau déblocage du prêt.") : "Sans nouveau revenu exceptionnel.") + ` Déficit moyen ${eur(rythme.deficit_total)}/mois, scolarité comprise.`))
       : kpi("Autonomie au rythme actuel", "Stable", etatTexte(true, "Tes revenus couvrent tes dépenses"),
           h("div", { class: "det" }, `Réserve : ${d.autonomie_mois ?? "—"} mois de train de vie (objectif ${P.reserve_mois})`)),
     !+P.reference_hors_scolarite
@@ -501,6 +501,7 @@ function projeter(rev, dep) {
     D += f * (rev - dep);
     const scol = m <= sim.scolFin && !(i === 0 && b.scolarite.deja_payee_ce_mois);
     if (scol) D -= sim.scolMontant;
+    D -= (b.mensualites_pret || {})[m] || 0;   // mensualités de prêt (échéanciers de l'onglet Prêts)
     pts.push({ mois: m, v: Math.round(D), f });
   }
   return pts;
@@ -529,6 +530,10 @@ function rendreSimulateur() {
   $("#sim-scol-montant").value = sim.scolMontant;
   $("#sim-scol-fin").value = sim.scolFin;
   $("#sim-cible-mois").value = sim.cible;
+  const mp = Object.entries(b.mensualites_pret || {}).filter(([m]) => m <= sim.cible);
+  $("#sim-prets").hidden = !mp.length;
+  if (mp.length) $("#sim-prets").textContent = `Prêts : ${mp.length} mensualité(s) d'ici fin ${moisLong(sim.cible)} (${eur(mp.reduce((a, [, v]) => a + v, 0))}), `
+    + `dès ${moisLong(mp[0][0])}, déduites de la projection. Détail dans l'onglet Prêts.`;
 
   // dépenses
   const lignes = b.categories.map((c) => {
@@ -703,6 +708,144 @@ $("#sim-appliquer").addEventListener("click", async () => {
     await rafraichirMeta(); etat.dash = null;
     sim.base = await api("/api/simulation"); rendreSimulateur();
   } catch (e) { erreur(e); }
+});
+
+/* ---------- vue prêts ---------- */
+const PHASES = { "à venir": "warning", "différé": "warning", "remboursement": "good", "en cours": "good", "remboursé": "good" };
+const fmtTaux = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+const LIB_EV = { deblocage: "Déblocage", differe: "Différé", echeance: "Échéance" };
+
+async function rendrePrets() {
+  const d = await api("/api/prets");
+  const L = d.prets;
+  $("#prets-note").textContent = L.length
+    ? `Situation au ${dateFr(d.jour)}. La dette compte le capital restant dû et les intérêts courus pas encore ajoutés au capital ; elle remplace le « prêt reçu » dans le patrimoine net.`
+    : "Aucun prêt enregistré. Ajoute ton prêt ci-dessous : sa dette entre dans le patrimoine net, ses mensualités dans le simulateur, et seuls ses intérêts comptent comme dépense.";
+  const fut = Object.entries(d.mensualites);
+  const an = fut.filter(([m]) => m <= moisAjout(d.jour.slice(0, 7), 12)).reduce((a, [, v]) => a + v, 0);
+  $("#prets-kpis").replaceChildren(...(L.length ? [
+    kpi("Dette totale", eur(d.dette_totale), h("div", { class: "det" }, `${L.length} prêt(s)`)),
+    kpi("Prochaine mensualité", fut.length ? eur(fut[0][1], true) : "—", h("div", { class: "det" }, fut.length ? moisLong(fut[0][0]) : "plus rien à payer")),
+    kpi("À payer sur 12 mois", eur(an), h("div", { class: "det" }, fut.length ? `dernière mensualité : ${moisLong(fut[fut.length - 1][0])}` : "")),
+    kpi("Coût total des intérêts", eur(L.reduce((a, p) => a + p.interets_total, 0)), h("div", { class: "det" }, "sur toute la durée des prêts")),
+  ] : []));
+  $("#prets-liste").replaceChildren(...L.map(cartePret));
+}
+
+function cartePret(p) {
+  const rembourse = Math.max(0, p.emprunte - p.crd);
+  const ratio = p.emprunte ? Math.min(1, rembourse / p.emprunte) : 0;
+  const chiffre = (lib, val, det) => h("div", {}, h("div", { class: "lib" }, lib), h("div", { class: "val" }, val), det ? h("div", { class: "det" }, det) : null);
+  const pr = p.prochaine;
+  const motif = h("input", { value: p.motif || "", placeholder: "libellé des mensualités sur le relevé", "aria-label": "Libellé bancaire des mensualités" });
+  const enregistrer = h("button", { class: "btn", onclick: async () => {
+    try { const r = await post("/api/pret", { id: p.id, motif: motif.value }); toast(`Libellé enregistré · ${r.reclassees} opération(s) reclassée(s)`); etat.dash = null; rendrePrets(); } catch (e) { erreur(e); }
+  } }, "Enregistrer");
+  const supprimer = h("button", { class: "btn", onclick: async () => {
+    if (!confirm(`Supprimer « ${p.nom} » et son échéancier ? (une sauvegarde de la base est faite avant)`)) return;
+    try { await post("/api/pret", { supprimer: p.id }); toast("Prêt supprimé"); etat.dash = null; rendrePrets(); } catch (e) { erreur(e); }
+  } }, "Supprimer");
+  let marque = false;
+  const lignes = p.echeancier.map((x) => {
+    const passe = x.date <= new Date().toISOString().slice(0, 10);
+    const cls = passe ? "passe" : !marque ? ((marque = true), "aujourdhui") : "";
+    return h("tr", { class: cls },
+      h("td", {}, dateFr(x.date)), h("td", {}, LIB_EV[x.evenement] || x.evenement),
+      h("td", { class: "m" }, x.montant ? eur(x.montant, true) : "—"),
+      h("td", { class: "m" }, x.capital ? eur(x.capital, true) : "—"),
+      h("td", { class: "m" }, x.interets ? eur(x.interets, true) + (x.capitalise ? " *" : "") : "—"),
+      h("td", { class: "m" }, eur(x.crd + x.courus, true)));
+  });
+  return h("article", { class: "carte pret" },
+    h("div", { class: "pret-tete" },
+      h("h2", {}, p.nom, p.preteur ? h("span", { class: "sous" }, ` · ${p.preteur}`) : null, p.taux !== null ? h("span", { class: "sous" }, ` · ${fmtTaux.format(p.taux)} %`) : null),
+      h("span", { class: "alerte" }, pastille(PHASES[p.phase] || "warning"), p.phase === "différé" && p.premiere_mensualite
+        ? `Différé jusqu'au ${dateFr(p.premiere_mensualite)}` : p.phase[0].toUpperCase() + p.phase.slice(1))),
+    h("div", { class: "pret-chiffres" },
+      chiffre("Dette aujourd'hui", eur(p.dette, true), p.courus ? `dont ${eur(p.courus, true)} d'intérêts courus` : null),
+      chiffre("Prochaine échéance", pr ? eur(pr.montant, true) : "—", pr ? `le ${dateFr(pr.date)}` : "aucune"),
+      chiffre("Mensualités restantes", String(p.mensualites_restantes),
+        p.premiere_mensualite ? `${eur(p.mensualite, true)} du ${dateFr(p.premiere_mensualite)} au ${dateFr(p.derniere_mensualite)}` : null),
+      chiffre("Reste à payer", eur(p.reste_a_payer), `dont intérêts : ${eur(p.interets_total)} sur toute la durée`),
+      h("div", {}, h("div", { class: "lib" }, "Capital remboursé"), h("div", { class: "pret-barre" }, h("span", { style: `width:${ratio * 100}%` })),
+        h("div", { class: "det" }, `${eur(rembourse)} sur ${eur(p.emprunte)} emprunté`))),
+    h("div", { class: "graph" }, graphDette(p)),
+    h("div", { class: "pret-outils" }, motif, enregistrer, supprimer,
+      h("span", { class: "sous" }, "Les opérations dont le libellé contient ce texte sont classées « Remboursement de prêt » : la mensualité n'est pas comptée comme une dépense, seuls ses intérêts le sont.")),
+    h("details", {}, h("summary", {}, `Échéancier complet (${p.echeancier.length} lignes)`),
+      h("div", { class: "table-wrap" }, h("table", { class: "table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Événement"), h("th", { class: "m" }, "Montant"),
+          h("th", { class: "m" }, "Capital"), h("th", { class: "m" }, "Intérêts (* capitalisés)"), h("th", { class: "m" }, "Dette après"))),
+        h("tbody", {}, lignes)))));
+}
+
+function graphDette(p) {
+  const pts = p.echeancier.map((x) => ({ t: Date.parse(x.date), v: x.crd + x.courus, d: x.date }));
+  if (pts.length < 2) return h("p", { class: "sous" }, "Échéancier trop court pour un graphique.");
+  const W = 1200, H = 240, m = { g: 46, d: 12, h: 12, b: 26 };
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, auj = Date.now();
+  const ticks = graduations(0, Math.max(...pts.map((q) => q.v)), 4);
+  const hi = ticks[ticks.length - 1];
+  const x = (t) => m.g + (W - m.g - m.d) * (t - t0) / (t1 - t0 || 1);
+  const y = (v) => m.h + (H - m.h - m.b) * (1 - v / hi);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Évolution de la dette : ${p.nom}` });
+  const g = s("g", { class: "grille" });
+  ticks.forEach((tk) => { g.append(s("line", { x1: m.g, x2: W - m.d, y1: y(tk), y2: y(tk) }));
+    svg.append(s("text", { x: m.g - 6, y: y(tk) + 4, "text-anchor": "end" }, etiquetteAxe(tk))); });
+  svg.append(g);
+  const a0 = new Date(t0).getFullYear(), a1 = new Date(t1).getFullYear(), pasA = Math.max(1, Math.ceil((a1 - a0 + 1) / 8));
+  for (let a = a0 + 1; a <= a1; a += pasA) svg.append(s("text", { x: x(Date.UTC(a, 0, 1)), y: H - 8, "text-anchor": "middle" }, String(a)));
+  let d = `M${x(pts[0].t)},${y(0)}`;
+  pts.forEach((q, i) => { if (i) d += `H${x(q.t)}`; d += `V${y(q.v)}`; });
+  svg.append(s("path", { d, fill: "none", stroke: css("--serie-1"), "stroke-width": 2.5, "stroke-linejoin": "round" }));
+  if (auj > t0 && auj < t1) {
+    svg.append(s("line", { x1: x(auj), x2: x(auj), y1: m.h, y2: H - m.b, stroke: css("--encre-2"), "stroke-dasharray": "4 4" }));
+    svg.append(s("text", { x: x(auj) - 5, y: m.h + 10, "text-anchor": "end", style: `fill:${css("--encre-2")}` }, "aujourd'hui"));
+  }
+  if (p.premiere_mensualite) {
+    const tp = Date.parse(p.premiere_mensualite);
+    svg.append(s("line", { x1: x(tp), x2: x(tp), y1: m.h, y2: H - m.b, stroke: css("--serie-2"), "stroke-dasharray": "2 3" }));
+    svg.append(s("text", { x: x(tp) + 5, y: m.h + 10, style: `fill:${css("--serie-2")}` }, "1re mensualité"));
+  }
+  const point = s("circle", { r: 4, fill: css("--serie-1"), stroke: css("--surface"), "stroke-width": 2, visibility: "hidden" });
+  svg.append(point);
+  const zone = s("rect", { x: m.g, y: 0, width: W - m.g - m.d, height: H, fill: "transparent" });
+  zone.addEventListener("pointermove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const t = t0 + ((ev.clientX - r.left) * W / r.width - m.g) / (W - m.g - m.d) * (t1 - t0);
+    let q = pts[0];
+    for (const z of pts) if (z.t <= t) q = z;
+    point.setAttribute("cx", x(Math.max(t0, Math.min(t1, t)))); point.setAttribute("cy", y(q.v)); point.setAttribute("visibility", "visible");
+    montrerBulle(ev, `au ${dateFr(q.d)}`, [["Dette", eur(q.v, true), css("--serie-1")]]);
+  });
+  zone.addEventListener("pointerleave", () => { cacherBulle(); point.setAttribute("visibility", "hidden"); });
+  svg.append(zone);
+  return svg;
+}
+
+$("#form-pret").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await post("/api/pret", Object.fromEntries(new FormData(e.target)));
+    e.target.reset(); toast("Prêt ajouté"); etat.dash = null; rendrePrets();
+  } catch (err) { erreur(err); }
+});
+$("#form-pret-csv").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target), fichier = f.get("fichier");
+  f.delete("fichier");
+  try {
+    await post("/api/pret", { ...Object.fromEntries(f), csv: await fichier.text() });
+    e.target.reset(); toast("Échéancier importé"); etat.dash = null; rendrePrets();
+  } catch (err) { erreur(err); }
+});
+$("#pret-modele").addEventListener("click", async (e) => {
+  e.preventDefault();
+  try {
+    const { csv } = await api("/api/pret-modele");
+    const a = h("a", { href: URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })), download: "modele-echeancier.csv" });
+    document.body.append(a); a.click(); a.remove();
+  } catch (err) { erreur(err); }
 });
 
 /* ---------- vue budgets (jauges) ---------- */
@@ -993,7 +1136,7 @@ function afficherVue(v) {
   document.querySelectorAll(".onglets button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.vue === v)));
   document.querySelectorAll(".vue").forEach((s) => (s.hidden = s.id !== "vue-" + v));
   cacherBulle();
-  const f = { tableau: () => chargerTableau(), jauges: rendreJauges, habitudes: rendreHabitudes, rapports: rendreRapports, defis: rendreDefis, simulateur: chargerSimulateur, operations: rendreOperations, aclasser: rendreAClasser, reglages: rendreBudgets, import: rendreImport }[v];
+  const f = { tableau: () => chargerTableau(), jauges: rendreJauges, habitudes: rendreHabitudes, rapports: rendreRapports, defis: rendreDefis, simulateur: chargerSimulateur, prets: rendrePrets, operations: rendreOperations, aclasser: rendreAClasser, reglages: rendreBudgets, import: rendreImport }[v];
   Promise.resolve(f()).catch(erreur);
   try { localStorage.setItem("fin-vue", v); } catch { /* stockage indisponible */ }
 }
@@ -1074,7 +1217,7 @@ majBascule();
     await chargerTableau();
     let v = "tableau";
     try { v = localStorage.getItem("fin-vue") || (etat.meta.imports.length ? "tableau" : "import"); } catch { /* rien */ }
-    const VUES = ["tableau", "jauges", "habitudes", "defis", "rapports", "simulateur", "operations", "aclasser", "reglages", "import"];
+    const VUES = ["tableau", "jauges", "habitudes", "defis", "rapports", "simulateur", "prets", "operations", "aclasser", "reglages", "import"];
     if (VUES.includes(qs.get("vue"))) v = qs.get("vue");
     if (!VUES.includes(v)) v = v === "budgets" ? "reglages" : "tableau";
     afficherVue(v);

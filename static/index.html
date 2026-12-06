@@ -18,6 +18,7 @@
     <button role="tab" data-vue="defis">Défis</button>
     <button role="tab" data-vue="rapports">Rapports</button>
     <button role="tab" data-vue="simulateur">Simulateur</button>
+    <button role="tab" data-vue="prets">Prêts</button>
     <button role="tab" data-vue="operations">Opérations</button>
     <button role="tab" data-vue="aclasser">À classer <span id="badge-aclasser" class="badge" hidden></span></button>
     <button role="tab" data-vue="reglages">Réglages</button>
@@ -173,6 +174,7 @@
               <label>Dernière mensualité<small>Mois du dernier prélèvement</small></label><input id="sim-scol-fin" type="month">
               <label>Tenir sans découvert jusqu'à<small>Fin de l'année scolaire par défaut</small></label><input id="sim-cible-mois" type="month">
             </div>
+            <p id="sim-prets" class="sous" hidden></p>
           </article>
         </div>
       </div>
@@ -194,6 +196,44 @@
           </div>
         </article>
       </div>
+    </div>
+  </section>
+
+  <section id="vue-prets" class="vue" hidden>
+    <p id="prets-note" class="note"></p>
+    <div id="prets-kpis" class="kpis"></div>
+    <div id="prets-liste"></div>
+    <div class="grille-2">
+      <article class="carte">
+        <h2>Ajouter un prêt</h2>
+        <p class="sous">Prêt à mensualités constantes : l'échéancier est calculé (à quelques centimes près de celui de la banque). Pour l'échéancier exact, importe plutôt le CSV ci-contre.</p>
+        <form id="form-pret" class="params">
+          <label>Nom</label><input name="nom" required placeholder="Prêt étudiant">
+          <label>Prêteur<small>facultatif</small></label><input name="preteur" placeholder="Banque">
+          <label>Montant emprunté (€)</label><input name="montant" type="number" step="0.01" min="1" required>
+          <label>Taux annuel (%)</label><input name="taux" type="number" step="0.001" min="0" required>
+          <label>Date de déblocage</label><input name="deblocage" type="date" required>
+          <label>Durée totale (mois)<small>différé compris</small></label><input name="duree" type="number" min="1" step="1" required>
+          <label>Différé (mois)<small>0 si les mensualités commencent tout de suite</small></label><input name="differe" type="number" min="0" step="1" value="0">
+          <label>Type de différé<small>total : intérêts ajoutés au capital ; partiel : intérêts payés chaque mois</small></label>
+          <select name="type_differe"><option value="total">Total</option><option value="partiel">Partiel</option></select>
+          <label>Libellé sur le relevé<small>facultatif : mot ou n° de prêt qui identifie les mensualités (expression régulière)</small></label><input name="motif" placeholder="echeance pret 1234">
+          <span></span><button class="btn">Ajouter le prêt</button>
+        </form>
+      </article>
+      <article class="carte">
+        <h2>Importer un échéancier (CSV)</h2>
+        <p class="sous">Recopie le tableau d'amortissement fourni par ta banque dans un tableur, puis enregistre-le en CSV. Colonnes : <code>date</code>, <code>evenement</code> (deblocage, differe ou echeance), <code>montant</code>, <code>capital</code>, <code>interets</code>, <code>capitalise</code> (1 si les intérêts sont ajoutés au capital), <code>capital_restant</code>. Seules la date et le montant sont obligatoires.</p>
+        <form id="form-pret-csv" class="params">
+          <label>Fichier CSV</label><input name="fichier" type="file" accept=".csv,text/csv" required>
+          <label>Nom</label><input name="nom" required placeholder="Prêt étudiant">
+          <label>Prêteur<small>facultatif</small></label><input name="preteur">
+          <label>Taux annuel (%)<small>facultatif, pour l'affichage</small></label><input name="taux" type="number" step="0.001" min="0">
+          <label>Libellé sur le relevé<small>facultatif</small></label><input name="motif">
+          <span></span><button class="btn">Importer</button>
+        </form>
+        <p><button id="pret-modele" type="button" class="btn">Télécharger un modèle CSV</button></p>
+      </article>
     </div>
   </section>
 

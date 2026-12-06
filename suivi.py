@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import fin
+import prets
 from fin import CAT_CARTE_NON_DETAILLE, CAT_INTERNE, fin_de_mois, mois_suivant
 
 SCHEMA = """
@@ -43,6 +44,9 @@ def _depenses_par_mois(con, debut: str, fin_: str) -> dict:
     for r in con.execute("SELECT substr(date,1,7) m, categorie, SUM(montant) s FROM operations WHERE type='Dépense' "
                          "AND substr(date,1,7) BETWEEN ? AND ? GROUP BY 1,2", (debut, fin_)):
         agg[(r["m"], r["categorie"])] += r["s"]
+    for m, v in prets.interets_par_mois(con, _derniere(con)).items():   # part intérêts des mensualités de prêt
+        if debut <= m <= fin_:
+            agg[(m, prets.CAT_INTERETS)] += v
     return agg
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import fin
+import prets
 import suivi
 
 STATIC = Path(__file__).parent / "static"
@@ -75,6 +76,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(r) if r else self._erreur(404, "pas de rapport pour ce mois")
                 if u.path == "/api/simulation":
                     return self._json(fin.simulation(con))
+                if u.path == "/api/prets":
+                    return self._json(prets.liste(con))
+                if u.path == "/api/pret-modele":
+                    return self._json({"csv": prets.MODELE_CSV})
                 if u.path == "/api/operations":
                     return self._json(operations(con, q))
             finally:
@@ -168,6 +173,27 @@ class Handler(BaseHTTPRequestHandler):
                 con.execute("UPDATE params SET valeur=? WHERE cle=?", (str(d["valeur"]), d["cle"]))
                 con.commit()
                 return self._json({"ok": True})
+            if u.path == "/api/pret":
+                if d.get("supprimer"):
+                    fin.sauvegarder(con, "pret")
+                    prets.supprimer(con, int(d["supprimer"]))
+                elif d.get("id"):
+                    prets.modifier(con, int(d["id"]), d.get("nom"), d.get("preteur"), d.get("motif"))
+                else:
+                    fin.sauvegarder(con, "pret")
+                    if d.get("csv"):
+                        lignes, source, par = prets.lire_csv(d["csv"]), "csv", None
+                    else:
+                        par = {"montant": float(d["montant"]), "taux": float(d["taux"]), "deblocage": d["deblocage"],
+                               "duree": int(d["duree"]), "differe": int(d.get("differe") or 0),
+                               "type_differe": d.get("type_differe") or "total"}
+                        lignes, source = prets.calculer(**par), "calcul"
+                    taux = d.get("taux")
+                    prets.ajouter(con, d.get("nom", ""), lignes, d.get("preteur") or "", d.get("motif") or "",
+                                  float(taux) if taux not in (None, "") else None, source, par)
+                n = fin.appliquer_classement(con)
+                suivi.rafraichir_rapports(con)
+                return self._json({"ok": True, "reclassees": n, **prets.liste(con)})
             if u.path == "/api/note":
                 con.execute("UPDATE operations SET note=? WHERE id=?", (d.get("note") or None, int(d["id"])))
                 con.commit()

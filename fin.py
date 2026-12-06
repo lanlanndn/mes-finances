@@ -20,6 +20,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import prets
+
 DATA_DIR = Path(os.environ.get("FIN_DATA", Path.home() / "Documents" / "Mes finances"))
 DB_PATH = DATA_DIR / "finances.db"
 BACKUP_DIR = DATA_DIR / "sauvegardes"
@@ -289,6 +291,7 @@ def connect() -> sqlite3.Connection:
     if not con.execute("SELECT COUNT(*) FROM categories WHERE ordre<999").fetchone()[0]:   # base neuve
         con.executemany("INSERT OR IGNORE INTO categories(nom,type,budget,ordre) VALUES(?,?,?,?)",
                         [(n, t, b, i) for i, (n, t, b) in enumerate(CATEGORIES_DEFAUT)])
+    prets.preparer(con)     # après les catégories par défaut (sinon la base ne paraît plus neuve)
     con.commit()
     return con
 
@@ -332,6 +335,8 @@ class Classeur:
             "SELECT * FROM regles ORDER BY (origine='manuel') DESC, priorite, id")]
         for r in self.regles:
             r["rx"] = re.compile(r["motif"])
+            # les règles de prêt (mensualités) passent avec les règles manuelles, avant la mémoire
+            r["manuelle"] = r["origine"] == "manuel" or (r["origine"] or "").startswith("pret:")
         # mémoire : catégorie majoritaire par commerçant, sur les opérations validées
         compteur: dict[tuple, collections.Counter] = collections.defaultdict(collections.Counter)
         premier_mot: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
@@ -350,7 +355,7 @@ class Classeur:
 
     def _regle(self, compte: str, lib: str, manuelles: bool):
         for r in self.regles:
-            if (r["origine"] == "manuel") != manuelles:
+            if r["manuelle"] != manuelles:
                 continue
             if r["compte"] and r["compte"] != compte:
                 continue
@@ -679,6 +684,9 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
     for r in con.execute("SELECT substr(date,1,7) m, type, categorie, SUM(montant) s FROM operations "
                          "WHERE type IN ('Revenu','Dépense','Prêt reçu') GROUP BY 1,2,3"):
         agg[r["m"]][(r["type"], r["categorie"])] += r["s"]
+    for m_, v in prets.interets_par_mois(con, derniere).items():   # part intérêts des mensualités de prêt
+        agg[m_][("Dépense", prets.CAT_INTERETS)] += v
+    avec_prets = prets.existe(con)
     liste_mois = []
     m = debut
     fin = max(dernier_mois, mois)
@@ -692,9 +700,11 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
         dep = sum(v for (t, _), v in a.items() if t == "Dépense")
         sc = a.get(("Dépense", scol), 0.0)
         pret = sum(v for (t, _), v in a.items() if t == "Prêt reçu")
+        interets = a.get(("Dépense", prets.CAT_INTERETS), 0.0)
         return {"mois": m, "revenus": round(rev, 2), "depenses": round(dep, 2), "scolarite": round(sc, 2),
                 "hors_scolarite": round(dep - sc, 2), "pret": round(pret, 2), "solde": round(rev - dep, 2),
-                "solde_train_de_vie": round(rev - (dep - sc), 2), "budget": round(budget_hors_scol, 2)}
+                "solde_train_de_vie": round(rev - (dep - sc), 2), "budget": round(budget_hors_scol, 2),
+                "interets_pret": round(interets, 2)}
 
     serie = [resume_mois(m) for m in liste_mois]
     idx = liste_mois.index(mois) if mois in liste_mois else len(liste_mois) - 1
@@ -707,8 +717,11 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
         comptes = {c: solde_au(con, c, jour) for c in comptes_actifs(con) + ["Encours carte"]}
         actifs = sum(v or 0 for c, v in comptes.items() if c != "Encours carte")
         encours = comptes["Encours carte"] or 0.0
-        pret = con.execute("SELECT COALESCE(SUM(montant),0) FROM operations WHERE type='Prêt reçu' AND date<=?",
-                           (jour.isoformat(),)).fetchone()[0] + float(P["pret_ajustement"])
+        if avec_prets:    # dette réelle d'après les échéanciers (capital restant dû + intérêts courus)
+            pret = prets.dette_au(con, jour)
+        else:
+            pret = con.execute("SELECT COALESCE(SUM(montant),0) FROM operations WHERE type='Prêt reçu' AND date<=?",
+                               (jour.isoformat(),)).fetchone()[0] + float(P["pret_ajustement"])
         epargne = sum(v or 0 for c, v in comptes.items() if c not in ("Compte courant", "Encours carte"))
         return {"comptes": {k: (round(v, 2) if v is not None else None) for k, v in comptes.items()},
                 "actifs": round(actifs, 2), "disponible": round(actifs + encours, 2), "epargne": round(epargne, 2),
@@ -732,7 +745,7 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
     complets = [s for s in complets if s["mois"] <= mois][-n_fen:]
     moy_hors = statistics.fmean([s["hors_scolarite"] for s in complets]) if complets else 0
     moy_rev = statistics.fmean([s["revenus"] for s in complets]) if complets else 0
-    moy_dep = statistics.fmean([s["depenses"] for s in complets]) if complets else 0
+    moy_dep = statistics.fmean([s["depenses"] - s["interets_pret"] for s in complets]) if complets else 0
     deficit_total = moy_dep - moy_rev                     # ce qui vide le compte, scolarité comprise
     pm = {p["mois"]: p["patrimoine_net"] for p in patrimoine}
     variations = [pm[s["mois"]] - pm[mois_suivant(s["mois"], -1)] for s in complets
@@ -740,9 +753,20 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
     perte_mensuelle = round(statistics.fmean(variations), 2) if variations else None
     autonomie_mois = b["disponible"] / moy_hors if moy_hors > 0 else None
     epuisement = None
-    if deficit_total > 0 and b["disponible"] > 0:
-        n = b["disponible"] / deficit_total
-        epuisement = {"mois": round(n, 1), "date": (jour_bilan + dt.timedelta(days=int(n * 30.44))).isoformat()}
+    mensualites = prets.mensualites_futures(con, jour_bilan) if avec_prets else {}
+    if b["disponible"] > 0 and (deficit_total > 0 or mensualites):
+        # mois par mois : déficit moyen + mensualités de prêt à venir (10 ans au plus)
+        reste, m_ = b["disponible"], f"{jour_bilan:%Y-%m}"
+        for i in range(120):
+            besoin = deficit_total + mensualites.get(m_, 0) * (i == 0)   # fin du mois en cours
+            m_ = mois_suivant(m_)
+            besoin += mensualites.get(m_, 0)
+            if besoin > 0 and reste - besoin <= 0:
+                n = i + reste / besoin
+                epuisement = {"mois": round(n, 1), "date": (jour_bilan + dt.timedelta(days=int(n * 30.44))).isoformat(),
+                              "avec_prets": any(k <= m_ for k in mensualites)}
+                break
+            reste -= besoin
 
     # économies cumulées depuis le début du plan
     plan = P["debut_plan"]
@@ -804,6 +828,19 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
     if len(depasses) > 3:
         alertes.append({"niveau": "serious",
                         "texte": f"+ {len(depasses) - 3} autre(s) catégorie(s) au-dessus du budget"})
+    resume_prets = None
+    if avec_prets:
+        lp = prets.liste(con, jour_bilan)
+        resume_prets = {"dette": lp["dette_totale"], "prets": [
+            {k: p[k] for k in ("id", "nom", "phase", "dette", "mensualite", "premiere_mensualite", "derniere_mensualite",
+                               "mensualites_restantes", "prochaine")} for p in lp["prets"]]}
+        for p in lp["prets"]:
+            pm_ = p["premiere_mensualite"]
+            if p["phase"] in ("différé", "à venir") and pm_ and pm_ <= mois_suivant(f"{jour_bilan:%Y-%m}", 12) + "-31":
+                attente = (int(pm_[:4]) - jour_bilan.year) * 12 + int(pm_[5:7]) - jour_bilan.month
+                alertes.append({"niveau": "serious" if attente <= 6 else "warning",
+                                "texte": f"{p['nom']} : remboursement à partir du {dt.date.fromisoformat(pm_):%d/%m/%Y}, "
+                                         f"{_eur(p['mensualite']).strip()}/mois pendant {p['mensualites_restantes']} mois"})
     nb_prov = con.execute("SELECT COUNT(*) FROM operations WHERE statut='provisoire' AND substr(date,1,7)=?",
                           (mois,)).fetchone()[0]
 
@@ -828,7 +865,7 @@ def tableau_de_bord(con, mois: str | None = None) -> dict:
         "epuisement": epuisement, "economies": economies, "categories": lignes_cat, "revenus": revenus_cat,
         "top_depenses": top, "top_marchands": top_marchands, "abonnements": abonnements(con, mois),
         "alertes": alertes, "projection": projection, "budget_hors_scolarite": round(budget_hors_scol, 2),
-        "a_classer": nb_a_classer,
+        "a_classer": nb_a_classer, "prets": resume_prets,
     }
 
 
@@ -874,6 +911,7 @@ def simulation(con) -> dict:
         "scolarite": {"mensualite": float(P["scolarite_mensualite"]), "derniere": P["scolarite_derniere"],
                       "deja_payee_ce_mois": deja_scol},
         "date_cible": P["date_cible"], "mois_courant": mois_courant,
+        "mensualites_pret": prets.mensualites_futures(con, jour),
         "reste_mois": round((jours_mois - jour.day) / jours_mois, 3),
         "budget_total": d["budget_hors_scolarite"],
     }
@@ -939,6 +977,13 @@ def cli(argv: list[str]) -> int:
   demander ID[,ID…] "question"   signale un commerçant non identifié dans l'onglet À classer
   correspondances                régénère correspondances.md (mémoire de classement, à côté de la base)
   habitudes                      commerçants récurrents (abonnements, habitudes)
+  prets                          prêts en cours : dette, prochaine échéance, mensualités restantes
+  pret-import FICHIER.csv "Nom" [--preteur X] [--motif REGEX] [--taux 1.2]
+                                 ajoute un prêt depuis son échéancier CSV (`pret-modele` pour le format)
+  pret-calcul "Nom" MONTANT TAUX AAAA-MM-JJ DUREE [--differe N] [--partiel] [--motif REGEX]
+                                 ajoute un prêt à mensualités constantes (échéancier calculé)
+  pret-motif ID REGEX            libellé bancaire des mensualités (classées « Remboursement de prêt »)
+  pret-supprimer ID              retire un prêt et son échéancier
   sauvegarde                     copie la base dans sauvegardes/""")
         return 0
     cmd, args = argv[0], argv[1:]
@@ -963,6 +1008,48 @@ def cli(argv: list[str]) -> int:
         print(reclasser(con, ids, args[1], regle, similaires="--sans-similaires" not in args))
         import suivi
         suivi.rafraichir_rapports(con)
+    elif cmd in ("prets", "pret-import", "pret-calcul", "pret-motif", "pret-supprimer", "pret-modele"):
+        opt = lambda k, d=None: args[args.index(k) + 1] if k in args else d  # noqa: E731
+        if cmd == "pret-modele":
+            print(prets.MODELE_CSV, end="")
+            return 0
+        if cmd == "pret-import":
+            sauvegarder(con, "pret")
+            lignes = prets.lire_csv(Path(args[0]).read_text(encoding="utf-8-sig"))
+            taux = opt("--taux")
+            pid = prets.ajouter(con, args[1], lignes, opt("--preteur", ""), opt("--motif", ""),
+                                float(taux) if taux else None, "csv")
+            print(f"Prêt {pid} ajouté : {len(lignes)} lignes d'échéancier")
+        elif cmd == "pret-calcul":
+            sauvegarder(con, "pret")
+            par = {"montant": float(args[1]), "taux": float(args[2]), "deblocage": args[3], "duree": int(args[4]),
+                   "differe": int(opt("--differe", 0)), "type_differe": "partiel" if "--partiel" in args else "total"}
+            lignes = prets.calculer(**par)
+            pid = prets.ajouter(con, args[0], lignes, opt("--preteur", ""), opt("--motif", ""), par["taux"], "calcul", par)
+            print(f"Prêt {pid} ajouté : {len(lignes)} lignes d'échéancier")
+        elif cmd == "pret-motif":
+            prets.modifier(con, int(args[0]), motif=args[1])
+            print(f"Mensualités reconnues par « {args[1]} » ; {appliquer_classement(con)} opération(s) reclassée(s)")
+        elif cmd == "pret-supprimer":
+            sauvegarder(con, "pret")
+            prets.supprimer(con, int(args[0]))
+            print("Prêt supprimé")
+        if cmd != "prets":
+            import suivi
+            suivi.rafraichir_rapports(con)
+        lp = prets.liste(con)
+        for p in lp["prets"]:
+            pr = p["prochaine"]
+            print(f"[{p['id']}] {p['nom']} ({p['preteur'] or '—'}) — {p['phase']}\n"
+                  f"    dette au {lp['jour']} :{_eur(p['dette'])}   emprunté :{_eur(p['emprunte'])}   "
+                  f"intérêts totaux :{_eur(p['interets_total'])}")
+            if p["premiere_mensualite"]:
+                print(f"    mensualités :{_eur(p['mensualite'] or 0)} du {p['premiere_mensualite']} au "
+                      f"{p['derniere_mensualite']} ({p['mensualites_restantes']} restantes, reste à payer{_eur(p['reste_a_payer'])})")
+            if pr:
+                print(f"    prochaine : {pr['date']}{_eur(pr['montant'])}")
+            print(f"    motif bancaire : {p['motif'] or '(aucun)'}")
+        print(f"Dette totale :{_eur(lp['dette_totale'])}" if lp["prets"] else "Aucun prêt enregistré.")
     elif cmd == "valider-suggestions":
         n = 0
         for i in (int(x) for x in args[0].split(",")):

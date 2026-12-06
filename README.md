@@ -97,15 +97,50 @@ Astuce : pour que les virements entre vos propres comptes soient exclus des calc
 - **Défis** : jusqu'à 5 défis mensuels (limite en euros ou en nombre de fois), suggérés à partir de vos dérapages.
 - **Rapports** : un rapport par mois complet, imprimable en PDF.
 - **Simulateur** : un curseur par catégorie, projection de l'argent disponible jusqu'à une date cible, « Appliquer comme
-  budgets ». Gère une mensualité de scolarité et un prêt étudiant éventuels (Réglages ; 0 = aucun).
+  budgets ». Gère une mensualité de scolarité éventuelle (Réglages ; 0 = aucune) et déduit les mensualités des
+  prêts enregistrés.
+- **Prêts** : vos prêts en cours (étudiant, auto, conso, immobilier…) avec leur échéancier : dette restante,
+  prochaine échéance, mensualités restantes, coût des intérêts, courbe de la dette et échéancier complet.
+
+### Prêts en cours
+
+Deux façons d'ajouter un prêt dans l'onglet **Prêts** :
+
+- **Formulaire** : montant, taux, date de déblocage, durée totale et différé éventuel (total : les intérêts
+  s'ajoutent au capital ; partiel : seuls les intérêts sont payés). L'échéancier à mensualités constantes est
+  calculé ; il peut différer de quelques centimes de celui de la banque.
+- **Import CSV** de l'échéancier exact (tableau d'amortissement de la banque recopié dans un tableur) :
+
+  ```
+  date;evenement;montant;capital;interets;capitalise;capital_restant
+  15/09/2024;deblocage;10000,00;;;;10000,00
+  15/10/2024;differe;;;8,33;1;10000,00
+  15/12/2024;echeance;437,75;429,40;8,35;0;9587,26
+  ```
+
+  `evenement` : `deblocage` (fonds versés), `differe` (échéance pendant un différé), `echeance` (mensualité).
+  `capitalise` = 1 quand les intérêts sont ajoutés au capital au lieu d'être payés. Seules `date` et `montant`
+  sont obligatoires ; virgule ou point décimal, séparateur `;` `,` ou tabulation. Modèle : bouton de l'onglet
+  ou `python fin.py pret-modele`.
+
+![Onglet Prêts](docs/captures/prets.webp)
+
+Une fois un prêt enregistré :
+
+- le **patrimoine net** utilise la dette réelle (capital restant dû + intérêts courus) au lieu du prêt reçu ;
+- le **simulateur** et l'**autonomie** déduisent chaque mensualité à venir, et une alerte prévient quand la
+  première mensualité arrive dans les 12 mois ;
+- si vous indiquez le **libellé sur le relevé** (n° du prêt, « échéance prêt »…), les mensualités prélevées sont
+  classées « Remboursement de prêt » et ne comptent pas comme une dépense : seuls leurs **intérêts** comptent, en
+  « Intérêts d'emprunt » (calculés depuis l'échéancier). Les lignes de déblocage ne sont jamais concernées.
 
 | Indicateur | Calcul |
 |---|---|
 | Solde du mois | revenus − dépenses |
 | Train de vie | dépenses hors scolarité, comparées au total des budgets |
 | Disponible | comptes + livrets + espèces − carte à débiter |
-| Patrimoine net | disponible − prêt étudiant reçu |
-| Autonomie | disponible ÷ déficit moyen (dépenses − revenus) sur 6 mois |
+| Patrimoine net | disponible − dette des prêts enregistrés (à défaut : prêt étudiant reçu) |
+| Autonomie | disponible épuisé mois par mois par le déficit moyen et les mensualités de prêt à venir |
 | Économies depuis le plan | Σ (train de vie de référence − train de vie du mois), si une référence est définie |
 
 ## Ligne de commande
@@ -122,6 +157,10 @@ categories | budget "Catégorie" 50 | categorie-ajouter "Nom" Dépense 20
 solde "Compte courant" 812.40 [AAAA-MM-JJ]
 resume [AAAA-MM] | rapport [AAAA-MM] | habitudes
 param [CLE VALEUR] | regles | correspondances | sauvegarde
+prets                                    prêts en cours (dette, prochaine échéance)
+pret-import FICHIER.csv "Nom" [--preteur X] [--motif LIBELLÉ] [--taux 1.2]
+pret-calcul "Nom" MONTANT TAUX AAAA-MM-JJ DUREE [--differe N] [--partiel] [--motif LIBELLÉ]
+pret-motif ID LIBELLÉ | pret-supprimer ID | pret-modele
 ```
 
 ## Données et confidentialité

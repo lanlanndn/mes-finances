@@ -495,3 +495,20 @@ code { font-size: 0.86em; background: var(--surface-2); border: 1px solid var(--
 .table tr.question td { background: color-mix(in srgb, var(--attention) 10%, transparent); }
 .table td.lib .q { white-space: normal; font-size: 0.78rem; color: var(--encre-2); margin-top: 2px; }
 .table input.precision { width: 180px; }
+
+/* ---------- prêts ---------- */
+#form-pret input:not([type=number]), #form-pret-csv input:not([type=number]), #form-pret select { width: 190px; text-align: left; }
+.pret-tete { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; justify-content: space-between; }
+.pret-tete h2 { margin: 0; }
+.pret-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 18px; margin: 12px 0; }
+.pret-chiffres .lib { font-size: 0.76rem; color: var(--encre-2); }
+.pret-chiffres .val { font-size: 1.2rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pret-chiffres .det { font-size: 0.74rem; color: var(--muet); }
+.pret-barre { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin: 4px 0 2px; }
+.pret-barre span { display: block; height: 100%; background: var(--serie-1); }
+.pret-outils { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.pret-outils input { width: 220px; }
+.pret details summary { cursor: pointer; color: var(--encre-2); font-size: 0.84rem; margin-top: 10px; }
+.pret .table-wrap { max-height: 360px; overflow: auto; }
+.pret tr.passe td { color: var(--muet); }
+.pret tr.aujourdhui td { border-top: 2px solid var(--serie-2); }
